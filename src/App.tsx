@@ -25,13 +25,13 @@ import type {
   StudentProfile,
   WorkflowStage,
 } from './types/edubridge';
-import { SCHOLARSHIP_CATALOG } from './data/scholarships';
 import { EMPTY_PROFILE, SAMPLE_PROFILES } from './data/sampleProfiles';
 import { createInitialGapData } from './core/gapEngine';
 import { createInitialRenewalRecord, evaluateRenewalRecord } from './core/renewalEngine';
 import {
   draftSopAnswer,
   fetchHealthStatus,
+  fetchScholarshipsCatalog,
   prepareSandboxApplication,
   runMatchingAgent,
   submitSandboxApplication,
@@ -79,9 +79,13 @@ export function App() {
   } | null>(null);
   const [geminiConfigured, setGeminiConfigured] = useState(false);
   const [showOfficialCatalog, setShowOfficialCatalog] = useState(false);
+  const [scholarships, setScholarships] = useState<Scholarship[]>([]);
 
   useEffect(() => {
     fetchHealthStatus().then((h) => setGeminiConfigured(h.geminiConfigured));
+    fetchScholarshipsCatalog()
+      .then((list) => setScholarships(list))
+      .catch(() => {});
   }, []);
 
   const appendLog = (
@@ -145,8 +149,8 @@ export function App() {
     appendLog(
       2,
       'plan',
-      'Planning Multi-Scholarship Eligibility & Portfolio Optimization',
-      `Evaluating ${SCHOLARSHIP_CATALOG.length} scholarships against ${profile.fullName}'s Stage 1 profile (${profile.scoreValue} ${profile.scoreType}, ${profile.category}, ₹${profile.annualFamilyIncomeLPA} LPA).`,
+      'Querying SQLite Official Catalog & Portfolio Optimization',
+      `Evaluating verified open scholarships in SQLite against ${profile.fullName}'s Stage 1 profile (${profile.scoreValue} ${profile.scoreType}, ${profile.category}, ₹${profile.annualFamilyIncomeLPA} LPA).`,
       'analyze_profile'
     );
 
@@ -155,10 +159,18 @@ export function App() {
       setBatchResult(result);
       setSelectedIds(result.recommendedIds);
       setPreparedApps([]);
+      const matchedScholarships = result.matches.map((m) => m.scholarship);
+      if (matchedScholarships.length > 0) {
+        setScholarships((prev) => {
+          const map = new Map(prev.map((s) => [s.id, s]));
+          for (const sch of matchedScholarships) map.set(sch.id, sch);
+          return Array.from(map.values());
+        });
+      }
       appendLog(
         2,
         'tool_call',
-        `Scored ${result.matches.length} Scholarships & Enforced Exclusivity`,
+        `Evaluated ${result.matches.length} Verified Scholarships from SQLite`,
         result.agentStrategySummary,
         'select_optimal_batch'
       );
@@ -172,7 +184,7 @@ export function App() {
     setSelectedIds((prev) => {
       const exists = prev.includes(id);
       const next = exists ? prev.filter((x) => x !== id) : [...prev, id];
-      const sch = SCHOLARSHIP_CATALOG.find((s) => s.id === id);
+      const sch = scholarships.find((s) => s.id === id);
       appendLog(
         2,
         'adaptation',
@@ -185,7 +197,7 @@ export function App() {
   };
 
   const handleProceedToGaps = () => {
-    const selected = SCHOLARSHIP_CATALOG.filter((s) => selectedIds.includes(s.id));
+    const selected = scholarships.filter((s) => selectedIds.includes(s.id));
     appendLog(
       3,
       'tool_call',
@@ -230,7 +242,7 @@ export function App() {
   };
 
   const handleDraftAllEssaysWithAI = async () => {
-    const selected = SCHOLARSHIP_CATALOG.filter((s) => selectedIds.includes(s.id));
+    const selected = scholarships.filter((s) => selectedIds.includes(s.id));
     for (const sch of selected) {
       for (const req of sch.gapRequirements) {
         if (req.kind === 'shortAnswer') {
@@ -241,7 +253,7 @@ export function App() {
   };
 
   const handleRunAutonomousPrepare = async () => {
-    const selected = SCHOLARSHIP_CATALOG.filter((s) => selectedIds.includes(s.id));
+    const selected = scholarships.filter((s) => selectedIds.includes(s.id));
     if (selected.length === 0) return;
 
     setIsRunningAgent(true);
@@ -313,7 +325,7 @@ export function App() {
   };
 
   const registerSubmittedTracking = (submitted: PreparedApplication) => {
-    const sch = SCHOLARSHIP_CATALOG.find((s) => s.id === submitted.scholarshipId);
+    const sch = scholarships.find((s) => s.id === submitted.scholarshipId);
     if (!sch) return;
     const hasInterviews = sch.interviewRounds.length > 0;
     const initialStage = hasInterviews ? 'Round 1 Interview' : 'Submitted';
@@ -373,7 +385,7 @@ export function App() {
   };
 
   const handleAdvanceApplicationStage = (scholarshipId: string) => {
-    const sch = SCHOLARSHIP_CATALOG.find((s) => s.id === scholarshipId);
+    const sch = scholarships.find((s) => s.id === scholarshipId);
     setTrackRecords((prev) =>
       prev.map((rec) => {
         if (rec.scholarshipId !== scholarshipId) return rec;
@@ -400,7 +412,7 @@ export function App() {
   };
 
   const handleMarkAwardedAndOpenRenewal = (scholarshipId: string) => {
-    const sch = SCHOLARSHIP_CATALOG.find((s) => s.id === scholarshipId);
+    const sch = scholarships.find((s) => s.id === scholarshipId);
     if (!sch) return;
     setTrackRecords((prev) =>
       prev.map((rec) =>
@@ -422,7 +434,7 @@ export function App() {
   };
 
   const handleAdvanceRenewalTimeline = (scholarshipId: string) => {
-    const sch = SCHOLARSHIP_CATALOG.find((s) => s.id === scholarshipId);
+    const sch = scholarships.find((s) => s.id === scholarshipId);
     if (!sch) return;
     setRenewals((prev) =>
       prev.map((rec) => {
@@ -448,7 +460,7 @@ export function App() {
       Pick<RenewalRecord, 'latestCGPA' | 'backlogsCount' | 'updatedIncomeLPA' | 'promotedToYear'>
     >
   ) => {
-    const sch = SCHOLARSHIP_CATALOG.find((s) => s.id === scholarshipId);
+    const sch = scholarships.find((s) => s.id === scholarshipId);
     if (!sch) return;
     setRenewals((prev) =>
       prev.map((rec) => {
@@ -470,7 +482,7 @@ export function App() {
     scholarshipId: string,
     docKey: keyof RenewalRecord['docsUploaded']
   ) => {
-    const sch = SCHOLARSHIP_CATALOG.find((s) => s.id === scholarshipId);
+    const sch = scholarships.find((s) => s.id === scholarshipId);
     if (!sch) return;
     setRenewals((prev) =>
       prev.map((rec) => {
@@ -482,7 +494,7 @@ export function App() {
   };
 
   const handleSubmitRenewal = (scholarshipId: string) => {
-    const sch = SCHOLARSHIP_CATALOG.find((s) => s.id === scholarshipId);
+    const sch = scholarships.find((s) => s.id === scholarshipId);
     setRenewals((prev) =>
       prev.map((rec) => {
         if (rec.scholarshipId !== scholarshipId) return rec;
@@ -502,7 +514,7 @@ export function App() {
     );
   };
 
-  const selectedScholarships = SCHOLARSHIP_CATALOG.filter((s) =>
+  const selectedScholarships = scholarships.filter((s) =>
     selectedIds.includes(s.id)
   );
 
@@ -615,7 +627,14 @@ export function App() {
       >
         <div className="lg:col-span-8">
           {showOfficialCatalog ? (
-            <OfficialCatalogPanel profile={profile} />
+            <OfficialCatalogPanel
+              profile={profile}
+              onCatalogUpdated={() => {
+                fetchScholarshipsCatalog()
+                  .then((list) => setScholarships(list))
+                  .catch(() => {});
+              }}
+            />
           ) : (
             <>
               {stage === 1 && (
@@ -686,7 +705,7 @@ export function App() {
           {stage === 5 && (
             <Stage5InterviewHub
               profile={profile}
-              scholarships={SCHOLARSHIP_CATALOG}
+              scholarships={scholarships}
               gapData={gapData}
               trackRecords={trackRecords}
               onAdvanceApplicationStage={handleAdvanceApplicationStage}
@@ -697,7 +716,7 @@ export function App() {
           {stage === 6 && (
             <Stage6RenewalTracker
               renewals={renewals}
-              scholarships={SCHOLARSHIP_CATALOG}
+              scholarships={scholarships}
               onAdvanceTimeline={handleAdvanceRenewalTimeline}
               onUpdateRenewalFields={handleUpdateRenewalFields}
               onToggleRenewalDoc={handleToggleRenewalDoc}

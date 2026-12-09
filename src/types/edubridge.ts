@@ -146,6 +146,15 @@ export interface Scholarship {
   gapRequirements: GapRequirement[];
   interviewRounds: InterviewRoundSpec[];
   renewalPolicy: RenewalPolicy;
+  dbStatus?: 'open' | 'upcoming' | 'closed' | 'unverified';
+  officialSources?: Array<{
+    organization: string;
+    url: string;
+    checkedDate: string;
+    verificationStatus: string;
+  }>;
+  humanReviewNotes?: string[];
+  verificationPrompt?: string;
 }
 
 export interface CriterionCheck {
@@ -165,6 +174,8 @@ export interface MatchResult {
   recommendedByAgent: boolean;
   recommendationReason: string;
   conflictWarning?: string;
+  humanReviewNotes?: string[];
+  verificationPrompt?: string;
 }
 
 export interface BatchSelectionResult {
@@ -173,6 +184,12 @@ export interface BatchSelectionResult {
   agentStrategySummary: string;
   totalPotentialAwardINR: number;
   estimatedManualMinutesSaved: number;
+  excludedCounts?: {
+    unverified: number;
+    closed: number;
+    upcoming: number;
+  };
+  disclaimer?: string;
 }
 
 export interface CollectedGapData {

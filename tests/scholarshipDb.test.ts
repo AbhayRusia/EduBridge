@@ -99,8 +99,9 @@ describe('EduBridge Portable SQLite Scholarship Database', () => {
       }
     }
 
-    // Seed items whose active cycle dates could not be confirmed are marked unverified
-    // and MUST be excluded from confident eligibility recommendations until reviewed.
+    // Seed includes 4 verified open NSP/AICTE/UGC schemes, 1 verified closed DST INSPIRE cycle,
+    // and 6 unverified schemes whose active cycle dates could not be confirmed.
+    // Unverified and closed records MUST be excluded from confident eligibility recommendations.
     const recResult = recommendScholarshipsForStudent(db, {
       educationLevel: 'Undergraduate',
       studyYear: '1st Year',
@@ -111,8 +112,13 @@ describe('EduBridge Portable SQLite Scholarship Database', () => {
       category: 'General',
     });
 
-    expect(recResult.recommendations).toHaveLength(0);
-    expect(recResult.excludedCounts.unverified).toBe(all.length);
+    const recIds = recResult.recommendations.map((r) => r.sourceRecord.scholarship.id);
+    expect(recIds).toContain('nsp-pm-usp-csscus');
+    expect(recIds).toContain('aicte-pragati-degree');
+    expect(recIds).not.toContain('dst-inspire-she');
+    expect(recIds).not.toContain('reliance-foundation-ug');
+    expect(recResult.excludedCounts.unverified).toBe(6);
+    expect(recResult.excludedCounts.closed).toBe(1);
     db.close();
   });
 
@@ -384,8 +390,12 @@ describe('EduBridge Portable SQLite Scholarship Database', () => {
       marksPercent: 82,
       annualFamilyIncomeINR: 350000,
     });
-    expect(afterClose.recommendations).toHaveLength(0);
-    expect(afterClose.excludedCounts.closed).toBe(1);
+    expect(
+      afterClose.recommendations.some(
+        (r) => r.sourceRecord.scholarship.id === 'reliance-foundation-ug'
+      )
+    ).toBe(false);
+    expect(afterClose.excludedCounts.closed).toBe(2);
 
     db.close();
   });

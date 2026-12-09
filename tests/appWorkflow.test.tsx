@@ -1,15 +1,107 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Readable } from 'node:stream';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import App from '../src/App';
+import { createApp } from '../server/index';
+import { openScholarshipDb } from '../server/db/scholarshipDb';
 
-describe('EduBridge End-to-End 6-Stage UI Workflow', () => {
-  it('completes onboarding -> matching -> gap collection -> approval gate -> interview -> renewal', async () => {
+function invokeExpress(
+  app: ReturnType<typeof createApp>,
+  method: string,
+  url: string,
+  body?: unknown
+): Promise<{ status: number; jsonText: string }> {
+  return new Promise((resolve) => {
+    const raw = body !== undefined ? JSON.stringify(body) : '';
+    const reqStream = Readable.from(raw ? [Buffer.from(raw)] : []);
+    const req = Object.assign(reqStream, {
+      method,
+      url,
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(Buffer.byteLength(raw)),
+      },
+      socket: {},
+      connection: {},
+    }) as unknown as IncomingMessage;
+
+    const chunks: Buffer[] = [];
+    const headers: Record<string, string | string[]> = {};
+    let statusCode = 200;
+
+    const resObj = {
+      statusCode: 200,
+      setHeader(k: string, v: string | string[]) {
+        headers[k.toLowerCase()] = v;
+      },
+      getHeader(k: string) {
+        return headers[k.toLowerCase()];
+      },
+      removeHeader(k: string) {
+        delete headers[k.toLowerCase()];
+      },
+      writeHead(code: number) {
+        statusCode = code;
+        return this;
+      },
+      write(chunk: Buffer | string) {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        return true;
+      },
+      end(chunk?: Buffer | string) {
+        if (chunk) {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+        }
+        const finalStatus = resObj.statusCode !== 200 ? resObj.statusCode : statusCode;
+        resolve({ status: finalStatus, jsonText: Buffer.concat(chunks).toString('utf8') });
+      },
+      on() {
+        return this;
+      },
+      once() {
+        return this;
+      },
+      emit() {
+        return false;
+      },
+    };
+
+    app(req, resObj as unknown as ServerResponse);
+  });
+}
+
+describe('EduBridge End-to-End 6-Stage UI Workflow (SQLite-Backed)', () => {
+  let db: ReturnType<typeof openScholarshipDb>;
+
+  beforeEach(() => {
+    db = openScholarshipDb({ dbPath: ':memory:', seedIfEmpty: true });
+    const expressApp = createApp({ db });
+
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr = typeof input === 'string' ? input : input.toString();
+      const method = init?.method || 'GET';
+      const parsedBody = init?.body ? JSON.parse(String(init.body)) : undefined;
+      const { status, jsonText } = await invokeExpress(expressApp, method, urlStr, parsedBody);
+      return new Response(jsonText, {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    db.close();
+  });
+
+  it('completes onboarding -> SQLite matching -> gap collection -> approval gate -> interview -> renewal', async () => {
     render(<App />);
 
     // Stage 1: Sample profile loaded by default (Aarav Sharma)
     expect(screen.getByDisplayValue('Aarav Sharma')).toBeInTheDocument();
 
-    // Proceed to Stage 2
+    // Proceed to Stage 2 (queries /api/agent/match backed by SQLite)
     fireEvent.click(
       screen.getByRole('button', { name: /Save Profile & Run Autonomous Matching/i })
     );
@@ -17,6 +109,7 @@ describe('EduBridge End-to-End 6-Stage UI Workflow', () => {
     await waitFor(() => {
       expect(screen.getByText(/Found \d+ Eligible Scholarships/i)).toBeInTheDocument();
     });
+    expect(screen.getByText(/SQLite Verification Gate:/i)).toBeInTheDocument();
 
     // Proceed to Stage 3
     fireEvent.click(
@@ -26,13 +119,16 @@ describe('EduBridge End-to-End 6-Stage UI Workflow', () => {
       screen.getByText(/Only Collect Missing & Scholarship-Specific Items/i)
     ).toBeInTheDocument();
 
-    // Quick-fill shared gap fields and AI-draft all essays
+    // Quick-fill shared gap fields and AI-draft essays if any are present
     fireEvent.click(
       screen.getByRole('button', { name: /Quick-Fill Shared Gap Fields & Docs/i })
     );
-    fireEvent.click(
-      screen.getByRole('button', { name: /Draft All Essays with EduBridge AI/i })
-    );
+    const draftAllBtn = screen.queryByRole('button', {
+      name: /Draft All Essays with EduBridge AI/i,
+    });
+    if (draftAllBtn) {
+      fireEvent.click(draftAllBtn);
+    }
 
     await waitFor(() => {
       expect(
@@ -79,7 +175,7 @@ describe('EduBridge End-to-End 6-Stage UI Workflow', () => {
       expect(screen.getByText(/Interview Prep Hub/i)).toBeInTheDocument();
     });
 
-    // Switch to Clarity MCQs tab and answer Q1
+    // Switch to Clarity MCQs tab
     fireEvent.click(screen.getByRole('tab', { name: /Clarity MCQs/i }));
     await waitFor(() => {
       expect(screen.getByText(/Test factual recall/i)).toBeInTheDocument();

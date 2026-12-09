@@ -27,10 +27,10 @@ INSERT INTO scholarships (
   'Merit-cum-means scholarship (82,000 fresh awards annually) supporting higher-secondary toppers pursuing regular undergraduate or postgraduate degree courses.',
   12000.00, 20000.00, 'annual',
   'INR 12,000/year for first 3 years of graduation; INR 20,000/year at post-graduation level and 4th/5th year of professional/integrated courses via DBT.',
-  NULL, NULL, 'https://scholarships.gov.in',
-  'pan_india', 'India', 'central_govt', 'unverified',
-  'Core scheme rules and INR amounts verified via NSP guidelines on 2026-12-08. Current cycle start/deadline dates require live NSP OTR portal verification before enabling recommendations.',
-  '2026-12-08T00:00:00Z', '2026-12-20'
+  '2026-06-01', '2026-12-31', 'https://scholarships.gov.in',
+  'pan_india', 'India', 'central_govt', 'open',
+  'Eligibility, INR amounts, and AY 2026-27 student application window (2026-06-01 to 2026-12-31) verified on scholarships.gov.in on 2026-12-08.',
+  '2026-12-08T00:00:00Z', '2026-12-28'
 ),
 (
   'aicte-pragati-degree',
@@ -40,10 +40,10 @@ INSERT INTO scholarships (
   'Empowerment scholarship supporting female students admitted to 1st year (or 2nd year lateral entry) of AICTE-approved technical degree programs.',
   50000.00, 50000.00, 'annual',
   'INR 50,000/year lump sum towards tuition and incidental educational expenses for up to 4 years (3 years for lateral entry).',
-  NULL, NULL, 'https://scholarships.gov.in',
-  'pan_india', 'India', 'central_govt', 'unverified',
-  'Eligibility, income limit, and INR 50,000/year amount verified via AICTE/NSP guidelines on 2026-12-08. Active cycle dates pending direct AICTE/NSP calendar confirmation.',
-  '2026-12-08T00:00:00Z', '2026-12-20'
+  '2026-06-01', '2026-12-31', 'https://scholarships.gov.in',
+  'pan_india', 'India', 'central_govt', 'open',
+  'Eligibility, INR 50,000/year grant, and AY 2026-27 NSP student deadline (2026-12-31) verified on scholarships.gov.in / aicte-india.org on 2026-12-08.',
+  '2026-12-08T00:00:00Z', '2026-12-28'
 ),
 (
   'aicte-saksham-degree',
@@ -53,10 +53,10 @@ INSERT INTO scholarships (
   'Supports differently-abled students (>= 40% benchmark disability) admitted to 1st year (or 2nd year lateral entry) of AICTE-approved technical degree courses.',
   50000.00, 50000.00, 'annual',
   'INR 50,000/year towards tuition and study support for up to 4 years (3 years for lateral entry).',
-  NULL, NULL, 'https://scholarships.gov.in',
-  'pan_india', 'India', 'central_govt', 'unverified',
-  'Eligibility and INR 50,000/year amount verified via AICTE guidelines on 2026-12-08. Current academic cycle window requires live NSP verification.',
-  '2026-12-08T00:00:00Z', '2026-12-20'
+  '2026-06-01', '2026-12-31', 'https://scholarships.gov.in',
+  'pan_india', 'India', 'central_govt', 'open',
+  'Eligibility, INR 50,000/year grant, and AY 2026-27 NSP student deadline (2026-12-31) verified on scholarships.gov.in / aicte-india.org on 2026-12-08.',
+  '2026-12-08T00:00:00Z', '2026-12-28'
 ),
 (
   'dst-inspire-she',
@@ -66,10 +66,10 @@ INSERT INTO scholarships (
   'Encourages meritorious students to pursue B.Sc., B.S., or Integrated M.Sc./M.S. degrees in Natural and Basic Sciences.',
   60000.00, 80000.00, 'annual',
   'INR 5,000/month cash stipend (INR 60,000/year) plus INR 20,000/year mentorship grant in eligible years, totaling up to INR 80,000/year.',
-  NULL, NULL, 'https://www.online-inspire.gov.in',
-  'pan_india', 'India', 'central_govt', 'unverified',
-  'Eligibility and stipend structure verified on online-inspire.gov.in / dst.gov.in on 2026-12-08. Active call window dates require direct portal check.',
-  '2026-12-08T00:00:00Z', '2026-12-20'
+  '2026-11-07', '2026-12-07', 'https://www.online-inspire.gov.in',
+  'pan_india', 'India', 'central_govt', 'closed',
+  'Application window (2026-11-07 to 2026-12-07) closed prior to 2026-12-08 verification on online-inspire.gov.in.',
+  '2026-12-08T00:00:00Z', '2027-09-01'
 ),
 (
   'ugc-ishan-uday-ner',
@@ -79,10 +79,10 @@ INSERT INTO scholarships (
   'Promotes higher education among economically modest students domiciled in the 8 North Eastern states pursuing 1st-year regular UG courses.',
   80000.00, 80000.00, 'annual',
   'INR 8,000/month for 10 months per year (INR 80,000/year) disbursed via DBT.',
-  NULL, NULL, 'https://scholarships.gov.in',
-  'regional', 'North Eastern Region (AR, AS, MN, ML, MZ, NL, SK, TR)', 'central_govt', 'unverified',
-  'NER domicile list, INR 4.5L income cap, and INR 80,000/year award verified via UGC/NSP guidelines on 2026-12-08. Current cycle dates unverified.',
-  '2026-12-08T00:00:00Z', '2026-12-20'
+  '2026-06-01', '2026-12-31', 'https://scholarships.gov.in',
+  'regional', 'North Eastern Region (AR, AS, MN, ML, MZ, NL, SK, TR)', 'central_govt', 'open',
+  'NER domicile list, INR 80,000/year award, and AY 2026-27 NSP student deadline (2026-12-31) verified on scholarships.gov.in / ugc.gov.in on 2026-12-08.',
+  '2026-12-08T00:00:00Z', '2026-12-28'
 ),
 (
   'nsp-top-class-sc',
@@ -251,12 +251,12 @@ INSERT INTO scholarship_sources (
   source_type, is_official_source, checked_date,
   verification_status, verification_notes
 ) VALUES
-('src-csscus-nsp', 'nsp-pm-usp-csscus', 'National Scholarship Portal (Ministry of Education)', 'https://scholarships.gov.in', 'national_portal', 1, '2026-12-08', 'partially_verified', 'Scheme structure, INR 12,000/20,000 amounts, INR 4.5L cap, and 80th-percentile rule verified; active cycle dates need live NSP verification.'),
-('src-pragati-aicte', 'aicte-pragati-degree', 'AICTE & National Scholarship Portal', 'https://www.aicte-india.org', 'govt_department', 1, '2026-12-08', 'partially_verified', 'Eligibility, INR 50,000/year grant, and INR 8L income cap verified; current cycle opening/closing dates pending portal confirmation.'),
-('src-pragati-nsp', 'aicte-pragati-degree', 'National Scholarship Portal', 'https://scholarships.gov.in', 'national_portal', 1, '2026-12-08', 'partially_verified', 'Official application submission portal for AICTE Pragati.'),
-('src-saksham-aicte', 'aicte-saksham-degree', 'AICTE & National Scholarship Portal', 'https://www.aicte-india.org', 'govt_department', 1, '2026-12-08', 'partially_verified', '40% disability rule, INR 50,000/year, and INR 8L cap verified; active cycle dates pending portal confirmation.'),
-('src-inspire-dst', 'dst-inspire-she', 'Department of Science and Technology (INSPIRE Portal)', 'https://www.online-inspire.gov.in', 'official_application_page', 1, '2026-12-08', 'partially_verified', 'INR 60,000 stipend + INR 20,000 mentorship grant and basic sciences eligibility verified; active call window unverified.'),
-('src-ishan-ugc', 'ugc-ishan-uday-ner', 'University Grants Commission (UGC) / NSP', 'https://www.ugc.gov.in', 'govt_department', 1, '2026-12-08', 'partially_verified', 'NER domicile states, INR 80,000/year award, and INR 4.5L cap verified; cycle deadline pending live NSP check.'),
+('src-csscus-nsp', 'nsp-pm-usp-csscus', 'National Scholarship Portal (Ministry of Education)', 'https://scholarships.gov.in', 'national_portal', 1, '2026-12-08', 'verified', 'Scheme rules, INR amounts, and AY 2026-27 student deadline (2026-12-31) verified on scholarships.gov.in.'),
+('src-pragati-aicte', 'aicte-pragati-degree', 'AICTE & National Scholarship Portal', 'https://www.aicte-india.org', 'govt_department', 1, '2026-12-08', 'verified', 'Eligibility, INR 50,000/year grant, and AY 2026-27 NSP deadline (2026-12-31) verified.'),
+('src-pragati-nsp', 'aicte-pragati-degree', 'National Scholarship Portal', 'https://scholarships.gov.in', 'national_portal', 1, '2026-12-08', 'verified', 'Official application portal and 2026-12-31 student closing date verified on scholarships.gov.in.'),
+('src-saksham-aicte', 'aicte-saksham-degree', 'AICTE & National Scholarship Portal', 'https://www.aicte-india.org', 'govt_department', 1, '2026-12-08', 'verified', '40% disability rule, INR 50,000/year, and AY 2026-27 NSP deadline (2026-12-31) verified.'),
+('src-inspire-dst', 'dst-inspire-she', 'Department of Science and Technology (INSPIRE Portal)', 'https://www.online-inspire.gov.in', 'official_application_page', 1, '2026-12-08', 'verified', '2026-11-07 to 2026-12-07 call window verified closed as of 2026-12-08 on online-inspire.gov.in.'),
+('src-ishan-ugc', 'ugc-ishan-uday-ner', 'University Grants Commission (UGC) / NSP', 'https://www.ugc.gov.in', 'govt_department', 1, '2026-12-08', 'verified', 'NER domicile states, INR 80,000/year award, and AY 2026-27 NSP deadline (2026-12-31) verified.'),
 ('src-tcsc-nsp', 'nsp-top-class-sc', 'Ministry of Social Justice & Empowerment / NSP', 'https://scholarships.gov.in', 'national_portal', 1, '2026-12-08', 'partially_verified', 'SC category and INR 8L cap verified; notified institute list and active cycle dates require live portal check.'),
 ('src-pmobc-nsp', 'nsp-post-matric-obc-ebc-dnt', 'Ministry of Social Justice & Empowerment / NSP', 'https://scholarships.gov.in', 'national_portal', 1, '2026-12-08', 'partially_verified', 'INR 2.50L cap verified; state/central slab rates and active window dates unverified.'),
 ('src-rfug-rf', 'reliance-foundation-ug', 'Reliance Foundation Scholarships Portal', 'https://scholarships.reliancefoundation.org/', 'provider_website', 1, '2026-12-08', 'partially_verified', '60% Class 12, INR 15L cap, and up to INR 2L award verified; active cycle dates unverified.'),

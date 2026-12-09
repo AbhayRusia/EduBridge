@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CheckSquare,
   Clock,
+  ExternalLink,
   Landmark,
   Sparkles,
   TrendingUp,
@@ -206,6 +207,32 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
             </span>
           ))}
         </div>
+
+        {item.humanReviewNotes && item.humanReviewNotes.length > 0 && (
+          <div className="mt-2 rounded-lg border border-amber-500/30 bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-200">
+            <strong>Manual Guideline Checks:</strong> {item.humanReviewNotes.join(' · ')}
+          </div>
+        )}
+
+        {item.scholarship.officialSources && item.scholarship.officialSources.length > 0 && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2 text-[11px] text-slate-400">
+            <div className="flex flex-wrap items-center gap-3">
+              {item.scholarship.officialSources.map((src) => (
+                <a
+                  key={`${src.organization}-${src.url}`}
+                  href={src.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-indigo-300 hover:text-indigo-200 underline"
+                >
+                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  {src.organization} (checked {src.checkedDate})
+                </a>
+              ))}
+            </div>
+            {item.verificationPrompt && <span>{item.verificationPrompt}</span>}
+          </div>
+        )}
       </article>
     );
   };
@@ -247,6 +274,17 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
             </div>
           </div>
         </div>
+
+        {batchResult.excludedCounts &&
+          (batchResult.excludedCounts.unverified > 0 || batchResult.excludedCounts.closed > 0) && (
+            <div className="mt-3 rounded-xl border border-slate-700/80 bg-slate-950/60 px-3 py-2 text-xs text-slate-300">
+              <strong>SQLite Verification Gate:</strong> Excluded{' '}
+              {batchResult.excludedCounts.unverified} unverified and{' '}
+              {batchResult.excludedCounts.closed} closed scholarship(s) from confident
+              recommendations. Use <em>Official SQL Catalog</em> in the header to review or verify
+              their active cycle dates.
+            </div>
+          )}
 
         {hasGroupConflict && (
           <div

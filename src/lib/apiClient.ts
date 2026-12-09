@@ -13,8 +13,6 @@ import type {
   DbScholarshipStatus,
   StudentQueryCriteria,
 } from '../types/scholarshipDb';
-import { SCHOLARSHIP_CATALOG } from '../data/scholarships';
-import { runAutonomousBatchSelection } from '../core/matchingEngine';
 import { generateGroundedSopDraft } from '../core/gapEngine';
 import {
   prepareAndValidateForPortal,
@@ -45,17 +43,22 @@ export async function fetchHealthStatus(): Promise<{
       return (await res.json()) as { geminiConfigured: boolean; catalogCount: number };
     }
   } catch {
-    // Offline/static fallback
+    // Offline fallback
   }
-  return { geminiConfigured: false, catalogCount: SCHOLARSHIP_CATALOG.length };
+  return { geminiConfigured: false, catalogCount: 0 };
+}
+
+export async function fetchScholarshipsCatalog(): Promise<Scholarship[]> {
+  const res = await fetch('/api/scholarships');
+  if (!res.ok) {
+    throw new Error(`Failed to load scholarship catalog (${res.status})`);
+  }
+  const data = (await res.json()) as { scholarships: Scholarship[] };
+  return data.scholarships;
 }
 
 export async function runMatchingAgent(profile: StudentProfile): Promise<BatchSelectionResult> {
-  try {
-    return await postJson<BatchSelectionResult>('/api/agent/match', { profile });
-  } catch {
-    return runAutonomousBatchSelection(profile, SCHOLARSHIP_CATALOG);
-  }
+  return postJson<BatchSelectionResult>('/api/agent/match', { profile });
 }
 
 export async function draftSopAnswer(

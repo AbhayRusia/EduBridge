@@ -2,19 +2,23 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { SCHOLARSHIP_CATALOG } from '../src/data/scholarships';
-import { runAutonomousBatchSelection } from '../src/core/matchingEngine';
 import { analyzeScholarshipGaps } from '../src/core/gapEngine';
 import {
   prepareAndValidateForPortal,
   submitApprovedPortalApplication,
 } from '../src/core/executionAgent';
 import {
+  dbRecommendationsToBatchResult,
+  dbRecordToScholarship,
+  studentProfileToQueryCriteria,
+} from '../src/core/dbCatalogAdapter';
+import {
   draftSopWithGemini,
   generateInterviewPrepWithGemini,
   isGeminiConfigured,
 } from './geminiService';
 import {
+  getScholarshipById,
   insertScholarshipRecord,
   listRecordsNeedingRefresh,
   listScholarships,
@@ -44,16 +48,20 @@ export function createApp(options?: { db?: DatabaseSync }) {
   };
 
   app.get('/api/health', (_req, res) => {
+    const db = getDb();
+    const countRow = db.prepare('SELECT COUNT(*) AS cnt FROM scholarships').get() as { cnt: number };
     res.json({
       status: 'ok',
       service: 'EduBridge Autonomous Scholarship Agent',
       geminiConfigured: isGeminiConfigured(),
-      catalogCount: SCHOLARSHIP_CATALOG.length,
+      catalogCount: countRow.cnt,
     });
   });
 
   app.get('/api/scholarships', (_req, res) => {
-    res.json({ scholarships: SCHOLARSHIP_CATALOG });
+    const db = getDb();
+    const records = listScholarships(db);
+    res.json({ scholarships: records.map(dbRecordToScholarship) });
   });
 
   // =========================================================================
@@ -132,7 +140,10 @@ export function createApp(options?: { db?: DatabaseSync }) {
       res.status(400).json({ error: 'Valid student profile is required.' });
       return;
     }
-    const result = runAutonomousBatchSelection(profile, SCHOLARSHIP_CATALOG);
+    const db = getDb();
+    const criteria = studentProfileToQueryCriteria(profile);
+    const dbResponse = recommendScholarshipsForStudent(db, criteria);
+    const result = dbRecommendationsToBatchResult(profile, dbResponse);
     res.json(result);
   });
 
@@ -144,7 +155,11 @@ export function createApp(options?: { db?: DatabaseSync }) {
       res.status(400).json({ error: 'profile and gapData are required.' });
       return;
     }
-    const selected = SCHOLARSHIP_CATALOG.filter((s) => selectedIds.includes(s.id));
+    const db = getDb();
+    const selected = selectedIds
+      .map((id) => getScholarshipById(db, id))
+      .filter((r): r is NonNullable<typeof r> => r !== null)
+      .map(dbRecordToScholarship);
     const analysis = analyzeScholarshipGaps(profile, selected, gapData);
     res.json(analysis);
   });
@@ -154,7 +169,9 @@ export function createApp(options?: { db?: DatabaseSync }) {
     const scholarshipId = req.body?.scholarshipId as string | undefined;
     const requirementId = req.body?.requirementId as string | undefined;
 
-    const scholarship = SCHOLARSHIP_CATALOG.find((s) => s.id === scholarshipId);
+    const db = getDb();
+    const record = scholarshipId ? getScholarshipById(db, scholarshipId) : null;
+    const scholarship = record ? dbRecordToScholarship(record) : undefined;
     const requirement = scholarship?.gapRequirements.find((r) => r.id === requirementId);
 
     if (!profile || !scholarship || !requirement) {
@@ -170,7 +187,9 @@ export function createApp(options?: { db?: DatabaseSync }) {
     const profile = req.body?.profile as StudentProfile | undefined;
     const scholarshipId = req.body?.scholarshipId as string | undefined;
     const gapData = req.body?.gapData as CollectedGapData | undefined;
-    const scholarship = SCHOLARSHIP_CATALOG.find((s) => s.id === scholarshipId);
+    const db = getDb();
+    const record = scholarshipId ? getScholarshipById(db, scholarshipId) : null;
+    const scholarship = record ? dbRecordToScholarship(record) : undefined;
 
     if (!profile || !scholarship || !gapData) {
       res.status(400).json({ error: 'profile, scholarshipId, and gapData are required.' });
@@ -203,7 +222,9 @@ export function createApp(options?: { db?: DatabaseSync }) {
     const gapData = req.body?.gapData as CollectedGapData | undefined;
     const roundNumber = Number(req.body?.roundNumber || 1);
 
-    const scholarship = SCHOLARSHIP_CATALOG.find((s) => s.id === scholarshipId);
+    const db = getDb();
+    const record = scholarshipId ? getScholarshipById(db, scholarshipId) : null;
+    const scholarship = record ? dbRecordToScholarship(record) : undefined;
     if (!profile || !scholarship || !gapData) {
       res.status(400).json({ error: 'profile, scholarshipId, and gapData are required.' });
       return;

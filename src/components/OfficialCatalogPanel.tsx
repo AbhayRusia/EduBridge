@@ -27,6 +27,7 @@ import { getNormalizedPercentage } from '../core/sanitizer';
 
 interface OfficialCatalogPanelProps {
   profile: StudentProfile;
+  onCatalogUpdated?: () => void;
 }
 
 const STATUS_BADGE: Record<DbScholarshipStatus, string> = {
@@ -36,7 +37,10 @@ const STATUS_BADGE: Record<DbScholarshipStatus, string> = {
   unverified: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
 };
 
-export const OfficialCatalogPanel: React.FC<OfficialCatalogPanelProps> = ({ profile }) => {
+export const OfficialCatalogPanel: React.FC<OfficialCatalogPanelProps> = ({
+  profile,
+  onCatalogUpdated,
+}) => {
   const [records, setRecords] = useState<DbScholarshipRecord[]>([]);
   const [statusFilter, setStatusFilter] = useState<DbScholarshipStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -108,6 +112,7 @@ export const OfficialCatalogPanel: React.FC<OfficialCatalogPanelProps> = ({ prof
       });
       setRefreshTarget(null);
       await loadCatalogAndMatch();
+      onCatalogUpdated?.();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Verification update failed.');
     }

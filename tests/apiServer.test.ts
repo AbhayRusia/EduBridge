@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createApp } from '../server/index';
+import { openScholarshipDb } from '../server/db/scholarshipDb';
 import { SAMPLE_PROFILES } from '../src/data/sampleProfiles';
 import { createInitialGapData } from '../src/core/gapEngine';
 
@@ -76,19 +77,29 @@ function invokeExpress(
   });
 }
 
-describe('EduBridge Express API & Sandboxed Portal', () => {
-  it('handles health, matching, portal prepare, and enforces approval gate on submit', async () => {
-    const app = createApp();
+describe('EduBridge Express API & Sandboxed Portal (SQLite-Backed)', () => {
+  it('handles health, SQLite catalog, matching, portal prepare, and enforces approval gate on submit', async () => {
+    const db = openScholarshipDb({ dbPath: ':memory:', seedIfEmpty: true });
+    const app = createApp({ db });
 
     const health = await invokeExpress(app, 'GET', '/api/health');
     expect(health.status).toBe(200);
     expect(health.json.status).toBe('ok');
-    expect(health.json.catalogCount).toBeGreaterThanOrEqual(24);
+    expect(health.json.catalogCount).toBeGreaterThanOrEqual(11);
 
-    const profile = SAMPLE_PROFILES[0].profile;
+    const catalogRes = await invokeExpress(app, 'GET', '/api/scholarships');
+    expect(catalogRes.status).toBe(200);
+    expect((catalogRes.json.scholarships as unknown[]).length).toBeGreaterThanOrEqual(11);
+
+    // Ananya Deshmukh (1st Year Female, EWS, 2.1 LPA) matches both PM-USP CSSCUS & AICTE Pragati,
+    // and central-govt exclusivity selects 1 optimal central/statutory scheme.
+    const profile = SAMPLE_PROFILES[1].profile;
     const matchRes = await invokeExpress(app, 'POST', '/api/agent/match', { profile });
     expect(matchRes.status).toBe(200);
-    expect((matchRes.json.recommendedIds as string[]).length).toBeGreaterThanOrEqual(3);
+    expect((matchRes.json.recommendedIds as string[]).length).toBe(1);
+    const excludedCounts = matchRes.json.excludedCounts as { unverified: number; closed: number };
+    expect(excludedCounts.unverified).toBe(6);
+    expect(excludedCounts.closed).toBe(1);
 
     const gapData = createInitialGapData(profile);
     gapData.banking = {
@@ -97,11 +108,15 @@ describe('EduBridge Express API & Sandboxed Portal', () => {
       ifscCode: 'sbin0004192',
       bankName: 'SBI',
     };
-    gapData.fees.annualTuitionFeeINR = '92000';
+    gapData.institution = {
+      aisheCode: 'C-14209',
+      nodalOfficerEmail: 'nodal@coep.edu.in',
+      enrollmentNumber: '2026COEP001',
+    };
 
     const prepRes = await invokeExpress(app, 'POST', '/api/portal/prepare', {
       profile,
-      scholarshipId: 'reliance-ug-stem',
+      scholarshipId: 'nsp-pm-usp-csscus',
       gapData,
     });
     expect(prepRes.status).toBe(200);
@@ -122,5 +137,7 @@ describe('EduBridge Express API & Sandboxed Portal', () => {
     const submitted = approvedRes.json.submitted as { status: string; trackingId: string };
     expect(submitted.status).toBe('submitted');
     expect(submitted.trackingId).toMatch(/^EB-2026-/);
+
+    db.close();
   });
 });
