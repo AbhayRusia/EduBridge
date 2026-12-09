@@ -4,6 +4,10 @@ import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createApp } from '../server/index';
 import { openScholarshipDb } from '../server/db/scholarshipDb';
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { SAMPLE_PROFILES } from '../src/data/sampleProfiles';
 import { createInitialGapData } from '../src/core/gapEngine';
 
@@ -215,17 +219,187 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
     expect(goodLogin.status).toBe(200);
     expect((goodLogin.json.applications as unknown[]).length).toBe(1);
 
-    // Demo quick-login seeds multi-status applications
+    // Demo quick-login seeds multi-status applications cleanly by scheme process
     const demo = await invokeExpress(app, 'POST', '/api/auth/demo-login', {
       presetId: 'aarav-stem-obc',
     });
     expect(demo.status).toBe(200);
-    const demoApps = demo.json.applications as Array<{ status: string }>;
-    expect(demoApps.some((a) => a.status === 'Under Process')).toBe(true);
-    expect(demoApps.some((a) => a.status === 'Interview Scheduled')).toBe(true);
+    const demoApps = demo.json.applications as Array<{ scholarshipId: string; status: string }>;
+    const pmUspDemo = demoApps.find((a) => a.scholarshipId === 'nsp-pm-usp-csscus');
+    const ffeDemo = demoApps.find((a) => a.scholarshipId === 'ffe-professional-ug');
+    expect(pmUspDemo?.status).toBe('Document Verification');
+    expect(ffeDemo?.status).toBe('Interview Scheduled');
     expect(demoApps.some((a) => a.status === 'Awarded')).toBe(true);
     expect(demoApps.some((a) => a.status === 'Rejected')).toBe(true);
 
+    // Reject creating or updating PM-USP with Interview Scheduled
+    const invalidPmCreate = await invokeExpress(
+      app,
+      'POST',
+      '/api/student/applications',
+      {
+        applications: [
+          {
+            scholarshipId: 'nsp-pm-usp-csscus',
+            scholarshipName: 'PM-USP Central Sector Scheme',
+            provider: 'DoHE',
+            awardAmountINR: 20000,
+            awardLabel: '₹12,000–₹20,000 / year',
+            trackingId: 'EB-2026-PMUSP-BAD',
+            status: 'Interview Scheduled',
+            pipelineStage: 'Interview Scheduled',
+            activeRoundNumber: 1,
+            interviewWindowLabel: 'Invalid',
+            nextRenewalDate: null,
+            mappedPayload: {},
+            attachedDocs: [],
+            agentLogs: [],
+            renewal: null,
+          },
+        ],
+      },
+      { Authorization: `Bearer ${regToken}` }
+    );
+    expect(invalidPmCreate.status).toBe(400);
+
+    // Valid Submitted PM-USP advances through non-interview stages only
+    const validPmCreate = await invokeExpress(
+      app,
+      'POST',
+      '/api/student/applications',
+      {
+        applications: [
+          {
+            scholarshipId: 'nsp-pm-usp-csscus',
+            scholarshipName: 'PM-USP Central Sector Scheme',
+            provider: 'DoHE',
+            awardAmountINR: 20000,
+            awardLabel: '₹12,000–₹20,000 / year',
+            trackingId: 'EB-2026-PMUSP-OK',
+            status: 'Submitted',
+            pipelineStage: 'Submitted',
+            activeRoundNumber: 1,
+            interviewWindowLabel: 'Submitted — official portal status not confirmed',
+            nextRenewalDate: null,
+            mappedPayload: {},
+            attachedDocs: [],
+            agentLogs: [],
+            renewal: null,
+          },
+        ],
+      },
+      { Authorization: `Bearer ${regToken}` }
+    );
+    expect(validPmCreate.status).toBe(201);
+    const pmApp = (validPmCreate.json.applications as Array<{ id: string; scholarshipId: string }>).find(
+      (a) => a.scholarshipId === 'nsp-pm-usp-csscus'
+    )!;
+    const ffeApp = (validPmCreate.json.applications as Array<{ id: string; scholarshipId: string }>).find(
+      (a) => a.scholarshipId === 'ffe-professional-ug'
+    )!;
+
+    const blockedPmPatch = await invokeExpress(
+      app,
+      'PATCH',
+      `/api/student/applications/${pmApp.id}`,
+      { status: 'Interview Scheduled', pipelineStage: 'Interview Scheduled' },
+      { Authorization: `Bearer ${regToken}` }
+    );
+    expect(blockedPmPatch.status).toBe(400);
+
+    const docVerPatch = await invokeExpress(
+      app,
+      'PATCH',
+      `/api/student/applications/${pmApp.id}`,
+      { status: 'Document Verification', pipelineStage: 'Document Verification' },
+      { Authorization: `Bearer ${regToken}` }
+    );
+    expect(docVerPatch.status).toBe(200);
+    expect((docVerPatch.json.application as { status: string }).status).toBe('Document Verification');
+
+    // Interview-enabled scheme progresses Under Review -> Interview Scheduled
+    await invokeExpress(
+      app,
+      'PATCH',
+      `/api/student/applications/${ffeApp.id}`,
+      { status: 'Under Review', pipelineStage: 'Under Review' },
+      { Authorization: `Bearer ${regToken}` }
+    );
+    const ffeInterviewPatch = await invokeExpress(
+      app,
+      'PATCH',
+      `/api/student/applications/${ffeApp.id}`,
+      { status: 'Interview Scheduled', pipelineStage: 'Interview Scheduled' },
+      { Authorization: `Bearer ${regToken}` }
+    );
+    expect(ffeInterviewPatch.status).toBe(200);
+    expect((ffeInterviewPatch.json.application as { status: string }).status).toBe(
+      'Interview Scheduled'
+    );
+
     db.close();
+  });
+
+  it('migrates legacy SQLite CHECK constraints and clears erroneous PM-USP Interview Scheduled rows on startup', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'edubridge-mig-'));
+    const dbFile = path.join(tmpDir, 'legacy.db');
+
+    const rawDb = new DatabaseSync(dbFile);
+    rawDb.exec(`
+      CREATE TABLE student_accounts (
+        id TEXT PRIMARY KEY,
+        email TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        full_name TEXT NOT NULL,
+        is_demo INTEGER NOT NULL DEFAULT 0,
+        profile_json TEXT NOT NULL,
+        gap_data_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE student_applications (
+        id TEXT PRIMARY KEY,
+        student_id TEXT NOT NULL REFERENCES student_accounts(id) ON DELETE CASCADE,
+        scholarship_id TEXT NOT NULL,
+        scholarship_name TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        award_amount_inr NUMERIC(12, 2) NOT NULL DEFAULT 0,
+        award_label TEXT NOT NULL,
+        tracking_id TEXT NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('Under Process', 'Interview Scheduled', 'Awarded', 'Rejected')),
+        pipeline_stage TEXT NOT NULL,
+        active_round_number INTEGER NOT NULL DEFAULT 1,
+        interview_window_label TEXT NOT NULL,
+        next_renewal_date TEXT,
+        mapped_payload_json TEXT NOT NULL,
+        attached_docs_json TEXT NOT NULL,
+        agent_logs_json TEXT NOT NULL,
+        renewal_json TEXT,
+        submitted_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (student_id, scholarship_id)
+      );
+      INSERT INTO student_accounts VALUES (
+        'stu-abhay', 'abhay@example.com', 'salt:hash', 'Abhay Rusia', 0, '{}', '{}', '2026-12-08T10:00:00Z', '2026-12-08T10:00:00Z'
+      );
+      INSERT INTO student_applications VALUES (
+        'app-pm', 'stu-abhay', 'nsp-pm-usp-csscus', 'PM-USP Central Sector Scheme', 'DoHE',
+        20000, '₹12,000–₹20,000 / year', 'EB-2026-NPUC-2.406', 'Interview Scheduled', 'Round 1 Interview',
+        1, '1 Round(s): Document & Eligibility Verification Briefing', NULL, '{}', '[]', '[]', NULL,
+        '2026-12-08T10:00:00Z', '2026-12-08T10:00:00Z'
+      );
+    `);
+    rawDb.close();
+
+    const migratedDb = openScholarshipDb({ dbPath: dbFile, seedIfEmpty: true });
+    const fixedRow = migratedDb
+      .prepare('SELECT status, pipeline_stage, interview_window_label FROM student_applications WHERE id = ?')
+      .get('app-pm') as { status: string; pipeline_stage: string; interview_window_label: string };
+
+    expect(fixedRow.status).toBe('Status not confirmed');
+    expect(fixedRow.pipeline_stage).toBe('Status not confirmed');
+    expect(fixedRow.interview_window_label).toContain('no interview');
+    migratedDb.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 });

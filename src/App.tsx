@@ -17,6 +17,12 @@ import type {
   WorkflowStage,
 } from './types/edubridge';
 import { EMPTY_PROFILE, SAMPLE_PROFILES } from './data/sampleProfiles';
+import {
+  defaultLabelForStatus,
+  getInitialApplicationTrackingState,
+  statusToPipelineStage,
+  validateStatusTransition,
+} from './core/applicationProcess';
 import { createInitialGapData } from './core/gapEngine';
 import { createInitialRenewalRecord, evaluateRenewalRecord } from './core/renewalEngine';
 import {
@@ -278,7 +284,7 @@ export function App() {
         1,
         'success',
         `Demo Quick-Login: ${res.student.fullName}`,
-        `Loaded SQLite demo account with ${res.applications.length} persistent application(s) across Under Process, Interview Scheduled, Awarded, and Rejected states.`,
+        `Loaded SQLite demo account with ${res.applications.length} persistent application(s) across Document Verification, Interview Scheduled, Awarded, and Rejected states.`,
         'demo_login'
       );
       navigate('/dashboard');
@@ -625,10 +631,7 @@ export function App() {
       .map((submitted) => {
         const sch = scholarships.find((s) => s.id === submitted.scholarshipId);
         if (!sch) return null;
-        const hasInterviews = sch.interviewRounds.length > 0;
-        const status: DashboardApplicationStatus = hasInterviews
-          ? 'Interview Scheduled'
-          : 'Under Process';
+        const initialTracking = getInitialApplicationTrackingState(sch);
         return {
           scholarshipId: sch.id,
           scholarshipName: sch.name,
@@ -636,12 +639,10 @@ export function App() {
           awardAmountINR: sch.awardAmountINR,
           awardLabel: sch.awardLabel,
           trackingId: submitted.trackingId || 'EB-2026-00000',
-          status,
-          pipelineStage: (hasInterviews ? 'Round 1 Interview' : 'Submitted') as StudentApplicationRecord['pipelineStage'],
+          status: initialTracking.status,
+          pipelineStage: initialTracking.pipelineStage,
           activeRoundNumber: 1,
-          interviewWindowLabel: hasInterviews
-            ? `${sch.interviewRounds.length} Round(s): ${sch.interviewRounds[0].title}`
-            : 'Institute Nodal & Document Verification',
+          interviewWindowLabel: initialTracking.interviewWindowLabel,
           nextRenewalDate: null,
           mappedPayload: submitted.mappedPayload,
           attachedDocs: submitted.attachedDocs,
@@ -649,7 +650,7 @@ export function App() {
             {
               timestamp: submitted.submittedAt || new Date().toISOString(),
               title: `Submitted ${sch.name}`,
-              detail: `Approved by student. Confirmation Tracking ID: ${submitted.trackingId}.`,
+              detail: `Approved by student. Confirmation Tracking ID: ${submitted.trackingId}. Status set to Submitted (official portal progress not verified automatically).`,
             },
           ],
           renewal: null,
@@ -745,32 +746,36 @@ export function App() {
     const target = applications.find((a) => a.id === applicationId);
     if (!target) return;
     const sch = scholarships.find((s) => s.id === target.scholarshipId);
-    let nextRenewal: RenewalRecord | null = target.renewal;
-    let nextRenewalDate = target.nextRenewalDate;
-    let nextWindow = target.interviewWindowLabel;
-    let nextPipeline: StudentApplicationRecord['pipelineStage'] = target.pipelineStage;
 
-    if (nextStatus === 'Interview Scheduled') {
-      nextPipeline = 'Round 1 Interview';
-      nextWindow = sch?.interviewRounds[0]
-        ? `Round 1 Scheduled: ${sch.interviewRounds[0].title}`
-        : 'Round 1 Verification & Panel Interview';
-    } else if (nextStatus === 'Awarded') {
-      nextPipeline = 'Awarded';
-      nextWindow = 'Award Confirmed — Year-1 Grant Disbursed';
-      nextRenewalDate = '2027-08-15';
-      if (sch && !nextRenewal) {
-        nextRenewal = createInitialRenewalRecord(profile, sch);
-      }
+    const validation = validateStatusTransition(
+      target.scholarshipId,
+      nextStatus,
+      target.status,
+      sch?.interviewRounds
+    );
+    if (!validation.ok) {
+      appendLog(
+        5,
+        'constraint_check',
+        `Blocked Invalid Status Transition for ${target.scholarshipName}`,
+        validation.error,
+        'validate_status_transition'
+      );
+      return;
     }
+
+    const nextPipeline = statusToPipelineStage(nextStatus);
+    const nextWindow = defaultLabelForStatus(nextStatus, validation.processConfig);
 
     const logEntry = {
       timestamp: new Date().toISOString(),
       title: `Status Updated to ${nextStatus}`,
       detail:
         nextStatus === 'Awarded'
-          ? `Confirmed grant and armed Year-2 renewal window (${nextRenewalDate}).`
-          : 'Interview Prep Co-Pilot unlocked in Student Dashboard.',
+          ? 'Student independently confirmed winning this award (not verified with provider). Arm Renewal is now unlocked for renewable schemes.'
+          : nextStatus === 'Interview Scheduled'
+            ? 'Student confirmed reaching the interview stage. Interview Prep Co-Pilot unlocked.'
+            : nextWindow,
     };
 
     if (session) {
@@ -778,8 +783,6 @@ export function App() {
         status: nextStatus,
         pipelineStage: nextPipeline,
         interviewWindowLabel: nextWindow,
-        nextRenewalDate,
-        renewal: nextRenewal,
         appendLog: logEntry,
       });
       setApplications((prev) => prev.map((a) => (a.id === applicationId ? updated : a)));
@@ -792,8 +795,6 @@ export function App() {
                 status: nextStatus,
                 pipelineStage: nextPipeline,
                 interviewWindowLabel: nextWindow,
-                nextRenewalDate,
-                renewal: nextRenewal,
                 agentLogs: [...a.agentLogs, logEntry],
               }
             : a
@@ -807,6 +808,54 @@ export function App() {
       `${target.scholarshipName}: ${nextStatus}`,
       logEntry.detail,
       'sync_application_status'
+    );
+  };
+
+  const handleArmRenewal = async (applicationId: string) => {
+    const target = applications.find((a) => a.id === applicationId);
+    if (!target || target.status !== 'Awarded') return;
+    const sch = scholarships.find((s) => s.id === target.scholarshipId);
+    if (!sch || !sch.renewalPolicy.renewable) return;
+
+    const nextRenewal = target.renewal ?? createInitialRenewalRecord(profile, sch);
+    const nextRenewalDate = target.nextRenewalDate || '2027-08-15';
+    const nextWindow = `Student-Confirmed Award — Year-2 Renewal Tracker Armed (${nextRenewalDate})`;
+    const logEntry = {
+      timestamp: new Date().toISOString(),
+      title: 'Armed Year-2 Renewal Tracker',
+      detail: `Enabled local renewal alerts and continuation checklist ahead of ${nextRenewalDate}. Does not submit a renewal to the provider portal yet.`,
+    };
+
+    if (session) {
+      const updated = await patchStudentApplication(session.token, applicationId, {
+        nextRenewalDate,
+        renewal: nextRenewal,
+        interviewWindowLabel: nextWindow,
+        appendLog: logEntry,
+      });
+      setApplications((prev) => prev.map((a) => (a.id === applicationId ? updated : a)));
+    } else {
+      setApplications((prev) =>
+        prev.map((a) =>
+          a.id === applicationId
+            ? {
+                ...a,
+                nextRenewalDate,
+                renewal: nextRenewal,
+                interviewWindowLabel: nextWindow,
+                agentLogs: [...a.agentLogs, logEntry],
+              }
+            : a
+        )
+      );
+    }
+
+    appendLog(
+      6,
+      'success',
+      `Armed Renewal: ${target.scholarshipName}`,
+      logEntry.detail,
+      'arm_renewal_tracker'
     );
   };
 
@@ -1170,6 +1219,7 @@ export function App() {
             onNavigateRegister={() => navigate('/onboarding')}
             onNavigateRecommendations={() => void handleOpenRecommendations()}
             onUpdateApplicationStatus={handleUpdateApplicationStatus}
+            onArmRenewal={handleArmRenewal}
             onAdvanceRenewalTimeline={handleAdvanceRenewalTimeline}
             onUpdateRenewalFields={handleUpdateRenewalFields}
             onToggleRenewalDoc={handleToggleRenewalDoc}

@@ -14,6 +14,11 @@ import { createInitialRenewalRecord } from '../../src/core/renewalEngine';
 import { isValidEmail, sanitizeText } from '../../src/core/sanitizer';
 import { getScholarshipById } from './scholarshipDb';
 import { dbRecordToScholarship } from '../../src/core/dbCatalogAdapter';
+import {
+  getScholarshipProcessConfig,
+  normalizeStoredApplicationRecord,
+  validateStatusTransition,
+} from '../../src/core/applicationProcess';
 
 function nowIso(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -65,7 +70,7 @@ function mapStudentRow(row: Record<string, unknown>): StudentAccountSession['stu
 }
 
 function mapApplicationRow(row: Record<string, unknown>): StudentApplicationRecord {
-  return {
+  const mapped: StudentApplicationRecord = {
     id: String(row.id),
     scholarshipId: String(row.scholarship_id),
     scholarshipName: String(row.scholarship_name),
@@ -85,6 +90,7 @@ function mapApplicationRow(row: Record<string, unknown>): StudentApplicationReco
     submittedAt: String(row.submitted_at),
     updatedAt: String(row.updated_at),
   };
+  return normalizeStoredApplicationRecord(mapped);
 }
 
 export function registerStudentAccount(
@@ -208,7 +214,7 @@ function seedDemoApplicationsForStudent(
   if (existingCount.cnt > 0) return;
 
   const isFemale = profile.gender === 'Female';
-  const interviewSchId = isFemale ? 'aicte-pragati-degree' : 'reliance-foundation-ug';
+  const awardedSchId = isFemale ? 'aicte-pragati-degree' : 'nsp-post-matric-obc-ebc-dnt';
   const entries: Array<{
     scholarshipId: string;
     fallbackName: string;
@@ -228,27 +234,12 @@ function seedDemoApplicationsForStudent(
       fallbackProvider: 'Department of Higher Education, Ministry of Education',
       fallbackAmount: 20000,
       fallbackLabel: '₹12,000–₹20,000 / year',
-      status: 'Under Process',
-      pipelineStage: 'Screening Cleared',
+      status: 'Document Verification',
+      pipelineStage: 'Document Verification',
       round: 1,
-      windowLabel: 'Institute Nodal & State Verification in progress',
+      windowLabel: 'Institute Nodal & Document Verification (No Interview)',
       nextRenewalDate: null,
-      logDetail: 'Auto-submitted via NSP DBT schema; institute nodal officer verification pending.',
-    },
-    {
-      scholarshipId: interviewSchId,
-      fallbackName: isFemale
-        ? 'AICTE Pragati Scholarship Scheme for Girl Students'
-        : 'Reliance Foundation Undergraduate Scholarships',
-      fallbackProvider: isFemale ? 'AICTE' : 'Reliance Foundation',
-      fallbackAmount: isFemale ? 50000 : 200000,
-      fallbackLabel: isFemale ? '₹50,000 / year' : 'Up to ₹2,00,000',
-      status: 'Interview Scheduled',
-      pipelineStage: 'Round 1 Interview',
-      round: 1,
-      windowLabel: 'Round 1 Verification & Panel Interview — Dec 18, 2026 (10:30 AM IST)',
-      nextRenewalDate: null,
-      logDetail: 'Shortlisted after merit & income screening. Interview Prep Co-Pilot unlocked.',
+      logDetail: 'Submitted via NSP DBT schema; institute nodal verification stage (no interview stage in scheme).',
     },
     {
       scholarshipId: 'ffe-professional-ug',
@@ -256,12 +247,29 @@ function seedDemoApplicationsForStudent(
       fallbackProvider: 'Foundation for Excellence (FFE)',
       fallbackAmount: 50000,
       fallbackLabel: '₹50,000 / year',
+      status: 'Interview Scheduled',
+      pipelineStage: 'Interview Scheduled',
+      round: 1,
+      windowLabel: 'Student-recorded FFE Facilitator Verification & Selection Interview',
+      nextRenewalDate: null,
+      logDetail: 'Shortlisted after merit & income review. Interview Prep Co-Pilot unlocked.',
+    },
+    {
+      scholarshipId: awardedSchId,
+      fallbackName: isFemale
+        ? 'AICTE Pragati Scholarship Scheme for Girl Students (Technical Degree)'
+        : 'PM-YASASVI Post-Matric Scholarship for OBC, EBC and DNT Students',
+      fallbackProvider: isFemale
+        ? 'All India Council for Technical Education (AICTE)'
+        : 'Ministry of Social Justice and Empowerment, Govt. of India',
+      fallbackAmount: 50000,
+      fallbackLabel: '₹50,000 / year',
       status: 'Awarded',
       pipelineStage: 'Awarded',
       round: 1,
-      windowLabel: 'Award Confirmed — Year-1 Grant Disbursed',
+      windowLabel: 'Student-Confirmed Award — Year-2 Renewal Tracker Armed',
       nextRenewalDate: '2027-08-15',
-      logDetail: 'Awarded ₹50,000/year. Proactive Year-2 Renewal Tracker armed for 2027-08-15.',
+      logDetail: 'Student confirmed award and armed Proactive Year-2 Renewal Tracker for 2027-08-15.',
     },
     {
       scholarshipId: 'dst-inspire-she',
@@ -541,6 +549,12 @@ export function upsertStudentApplications(
   );
 
   for (const app of apps) {
+    const requestedStatus = app.status || 'Submitted';
+    const check = validateStatusTransition(app.scholarshipId, requestedStatus);
+    if (!check.ok) {
+      throw new Error(check.error);
+    }
+
     stmt.run(
       `app-${crypto.randomUUID()}`,
       studentId,
@@ -550,10 +564,10 @@ export function upsertStudentApplications(
       app.awardAmountINR,
       app.awardLabel,
       app.trackingId,
-      app.status || 'Under Process',
+      requestedStatus,
       app.pipelineStage || 'Submitted',
       app.activeRoundNumber ?? 1,
-      app.interviewWindowLabel || 'Application under initial verification',
+      app.interviewWindowLabel || 'Submitted — official portal status not confirmed',
       app.nextRenewalDate ?? null,
       JSON.stringify(app.mappedPayload || {}),
       JSON.stringify(app.attachedDocs || []),
@@ -591,6 +605,22 @@ export function updateStudentApplicationRecord(
 
   const existing = mapApplicationRow(row);
   const nextStatus = patch.status ?? existing.status;
+
+  if (patch.status) {
+    const transition = validateStatusTransition(
+      existing.scholarshipId,
+      nextStatus,
+      existing.status
+    );
+    if (!transition.ok) {
+      throw new Error(transition.error);
+    }
+  } else if (nextStatus === 'Interview Scheduled' && !getScholarshipProcessConfig(existing.scholarshipId).hasInterview) {
+    throw new Error(
+      `Interview Scheduled is not applicable for "${existing.scholarshipId}" because it has no interview stage.`
+    );
+  }
+
   const nextPipeline = patch.pipelineStage ?? existing.pipelineStage;
   const nextRound = patch.activeRoundNumber ?? existing.activeRoundNumber;
   const nextWindow = patch.interviewWindowLabel ?? existing.interviewWindowLabel;

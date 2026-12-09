@@ -16,6 +16,7 @@ import type {
   RuleEvaluationDetail,
   StudentQueryCriteria,
 } from '../../src/types/scholarshipDb';
+import { getScholarshipProcessConfig } from '../../src/core/applicationProcess';
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -99,6 +100,84 @@ export function openScholarshipDb(options: OpenDbOptions = {}): DatabaseSync {
      SET verification_notes = REPLACE(verification_notes, 'aicte-india.org', 'aicte.gov.in')
      WHERE verification_notes LIKE '%aicte-india.org%'`
   ).run();
+
+  // Idempotent migration: upgrade legacy student_applications CHECK constraint
+  const appTableMeta = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'student_applications'`)
+    .get() as { sql?: string } | undefined;
+
+  if (appTableMeta?.sql && !appTableMeta.sql.includes('Status not confirmed')) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec('BEGIN;');
+    try {
+      db.exec(`
+        CREATE TABLE student_applications_new (
+          id TEXT PRIMARY KEY,
+          student_id TEXT NOT NULL REFERENCES student_accounts(id) ON DELETE CASCADE,
+          scholarship_id TEXT NOT NULL,
+          scholarship_name TEXT NOT NULL,
+          provider TEXT NOT NULL,
+          award_amount_inr NUMERIC(12, 2) NOT NULL DEFAULT 0,
+          award_label TEXT NOT NULL,
+          tracking_id TEXT NOT NULL,
+          status TEXT NOT NULL CHECK (
+            status IN (
+              'Submitted',
+              'Document Verification',
+              'Under Review',
+              'Decision Pending',
+              'Status not confirmed',
+              'Under Process',
+              'Interview Scheduled',
+              'Awarded',
+              'Rejected'
+            )
+          ),
+          pipeline_stage TEXT NOT NULL,
+          active_round_number INTEGER NOT NULL DEFAULT 1,
+          interview_window_label TEXT NOT NULL,
+          next_renewal_date TEXT,
+          mapped_payload_json TEXT NOT NULL,
+          attached_docs_json TEXT NOT NULL,
+          agent_logs_json TEXT NOT NULL,
+          renewal_json TEXT,
+          submitted_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (student_id, scholarship_id)
+        );
+        INSERT INTO student_applications_new SELECT * FROM student_applications;
+        DROP TABLE student_applications;
+        ALTER TABLE student_applications_new RENAME TO student_applications;
+        CREATE INDEX IF NOT EXISTS idx_student_apps_student ON student_applications (student_id, status);
+      `);
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      db.exec('PRAGMA foreign_keys = ON;');
+      throw err;
+    }
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+
+  // Idempotent sanitization: non-interview scholarships must never remain marked Interview Scheduled
+  const scheduledRows = db
+    .prepare(`SELECT id, scholarship_id FROM student_applications WHERE status = 'Interview Scheduled'`)
+    .all() as Array<{ id: string; scholarship_id: string }>;
+
+  if (scheduledRows.length > 0) {
+    const fixStmt = db.prepare(
+      `UPDATE student_applications
+       SET status = 'Status not confirmed',
+           pipeline_stage = 'Status not confirmed',
+           interview_window_label = 'Status not confirmed — verify live status on official portal (no interview in scheme process)'
+       WHERE id = ?`
+    );
+    for (const r of scheduledRows) {
+      if (!getScholarshipProcessConfig(r.scholarship_id).hasInterview) {
+        fixStmt.run(r.id);
+      }
+    }
+  }
 
   return db;
 }

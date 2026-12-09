@@ -6,6 +6,11 @@ import {
   openScholarshipDb,
 } from '../server/db/scholarshipDb';
 import { dbRecordToScholarship } from '../src/core/dbCatalogAdapter';
+import {
+  getInitialApplicationTrackingState,
+  getNextStageOption,
+  validateStatusTransition,
+} from '../src/core/applicationProcess';
 import { SAMPLE_PROFILES } from '../src/data/sampleProfiles';
 import {
   evaluateScholarship,
@@ -327,5 +332,46 @@ describe('EduBridge Core Autonomous Agent Engines (SQLite-Backed)', () => {
     );
     expect(droppedCgpa.eligibilityStatus).toBe('needs_review');
     expect(droppedCgpa.agentGuidance.some((g) => g.includes('below the 6.5'))).toBe(true);
+  });
+
+  it('enforces explicit selection process rules so PM-USP never enters Interview Scheduled while interview schemes progress properly', () => {
+    const pmUsp = catalog.find((s) => s.id === 'nsp-pm-usp-csscus')!;
+    const ffe = catalog.find((s) => s.id === 'ffe-professional-ug')!;
+    const reliancePg = catalog.find((s) => s.id === 'reliance-foundation-pg')!;
+
+    expect(pmUsp.selectionProcess?.hasInterview).toBe(false);
+    expect(pmUsp.interviewRounds).toHaveLength(0);
+    expect(ffe.selectionProcess?.hasInterview).toBe(true);
+    expect(ffe.interviewRounds.length).toBeGreaterThanOrEqual(1);
+    expect(reliancePg.selectionProcess?.hasInterview).toBe(true);
+
+    // Initial submission always starts at Submitted (never auto-scheduled interview)
+    const pmInitial = getInitialApplicationTrackingState(pmUsp);
+    const ffeInitial = getInitialApplicationTrackingState(ffe);
+    expect(pmInitial.status).toBe('Submitted');
+    expect(ffeInitial.status).toBe('Submitted');
+
+    // PM-USP progresses solely through non-interview stages
+    const pmStage1 = getNextStageOption('Submitted', pmUsp.selectionProcess!);
+    expect(pmStage1).toBe('Document Verification');
+    const pmStage2 = getNextStageOption(pmStage1!, pmUsp.selectionProcess!);
+    expect(pmStage2).toBe('Under Review');
+    const pmStage3 = getNextStageOption(pmStage2!, pmUsp.selectionProcess!);
+    expect(pmStage3).toBe('Decision Pending');
+    expect(getNextStageOption(pmStage3!, pmUsp.selectionProcess!)).toBeNull();
+
+    expect(validateStatusTransition('nsp-pm-usp-csscus', 'Interview Scheduled', 'Under Review').ok).toBe(
+      false
+    );
+
+    // Interview-enabled scholarship cannot jump directly from Submitted -> Interview Scheduled
+    expect(validateStatusTransition('ffe-professional-ug', 'Interview Scheduled', 'Submitted').ok).toBe(
+      false
+    );
+    // Once it reaches Under Review, the next sequential stage is Interview Scheduled
+    expect(getNextStageOption('Under Review', ffe.selectionProcess!)).toBe('Interview Scheduled');
+    expect(
+      validateStatusTransition('ffe-professional-ug', 'Interview Scheduled', 'Under Review').ok
+    ).toBe(true);
   });
 });

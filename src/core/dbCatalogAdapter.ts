@@ -16,6 +16,7 @@ import type {
   StudentQueryCriteria,
 } from '../types/scholarshipDb';
 import { getNormalizedPercentage } from './sanitizer';
+import { getScholarshipProcessConfig } from './applicationProcess';
 
 const ALL_CATEGORIES: SocialCategory[] = ['General', 'OBC', 'SC', 'ST', 'EWS'];
 const ALL_LEVELS: EducationLevel[] = [
@@ -337,6 +338,8 @@ export function dbRecordToScholarship(record: DbScholarshipRecord): Scholarship 
     hasCategoryRestriction: allowedCategories.length < ALL_CATEGORIES.length,
   });
 
+  const selectionProcess = getScholarshipProcessConfig(s.id);
+
   return {
     id: s.id,
     name: s.name,
@@ -373,19 +376,12 @@ export function dbRecordToScholarship(record: DbScholarshipRecord): Scholarship 
       requiresDeclaration: true,
     },
     gapRequirements,
-    interviewRounds: [
-      {
-        roundNumber: 1,
-        title: 'Document & Eligibility Verification Briefing',
-        format: 'HR & Need Verification',
-        durationMinutes: 15,
-        focusAreas: [
-          'Academic consistency',
-          'Official guideline compliance',
-          'Family income documentation',
-        ],
-      },
-    ],
+    selectionProcess: {
+      hasInterview: selectionProcess.hasInterview,
+      stages: selectionProcess.stages,
+      processSummary: selectionProcess.processSummary,
+    },
+    interviewRounds: selectionProcess.interviewRounds,
     renewalPolicy: {
       renewable: s.awardFrequency === 'annual',
       minRenewalCGPA: 6.5,

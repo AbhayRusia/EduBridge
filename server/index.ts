@@ -405,8 +405,14 @@ export function createApp(options?: { db?: DatabaseSync }) {
       res.status(400).json({ error: 'applications array is required.' });
       return;
     }
-    const saved = upsertStudentApplications(db, student.id, apps);
-    res.status(201).json({ applications: saved });
+    try {
+      const saved = upsertStudentApplications(db, student.id, apps);
+      res.status(201).json({ applications: saved });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Invalid application payload.',
+      });
+    }
   });
 
   app.patch('/api/student/applications/:id', (req, res) => {
@@ -421,9 +427,9 @@ export function createApp(options?: { db?: DatabaseSync }) {
       const updated = updateStudentApplicationRecord(db, student.id, req.params.id, req.body || {});
       res.json({ application: updated });
     } catch (err) {
-      res.status(404).json({
-        error: err instanceof Error ? err.message : 'Application not found.',
-      });
+      const msg = err instanceof Error ? err.message : 'Application not found.';
+      const status = msg.includes('not found') ? 404 : 400;
+      res.status(status).json({ error: msg });
     }
   });
 

@@ -105,6 +105,12 @@ export interface InterviewRoundSpec {
   focusAreas: string[];
 }
 
+export interface SelectionProcessConfig {
+  hasInterview: boolean;
+  stages: DashboardApplicationStatus[];
+  processSummary: string;
+}
+
 export interface RenewalPolicy {
   renewable: boolean;
   minRenewalCGPA: number;
@@ -151,6 +157,7 @@ export interface Scholarship {
     requiresDeclaration: boolean;
   };
   gapRequirements: GapRequirement[];
+  selectionProcess?: SelectionProcessConfig;
   interviewRounds: InterviewRoundSpec[];
   renewalPolicy: RenewalPolicy;
   dbStatus?: 'open' | 'upcoming' | 'closed' | 'unverified';
@@ -289,6 +296,11 @@ export interface PreparedApplication {
 
 export type ApplicationProgressStage =
   | 'Submitted'
+  | 'Document Verification'
+  | 'Under Review'
+  | 'Interview Scheduled'
+  | 'Decision Pending'
+  | 'Status not confirmed'
   | 'Screening Cleared'
   | 'Round 1 Interview'
   | 'Round 2 Panel'
@@ -400,6 +412,11 @@ export type AppRoutePath =
   | '/catalog';
 
 export type DashboardApplicationStatus =
+  | 'Submitted'
+  | 'Document Verification'
+  | 'Under Review'
+  | 'Decision Pending'
+  | 'Status not confirmed'
   | 'Under Process'
   | 'Interview Scheduled'
   | 'Awarded'

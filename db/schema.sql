@@ -277,7 +277,17 @@ CREATE TABLE IF NOT EXISTS student_applications (
   award_label TEXT NOT NULL,
   tracking_id TEXT NOT NULL,
   status TEXT NOT NULL CHECK (
-    status IN ('Under Process', 'Interview Scheduled', 'Awarded', 'Rejected')
+    status IN (
+      'Submitted',
+      'Document Verification',
+      'Under Review',
+      'Decision Pending',
+      'Status not confirmed',
+      'Under Process',
+      'Interview Scheduled',
+      'Awarded',
+      'Rejected'
+    )
   ),
   pipeline_stage TEXT NOT NULL,
   active_round_number INTEGER NOT NULL DEFAULT 1,

@@ -219,9 +219,38 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
       expect(screen.getByText(/Welcome back, Aarav Sharma/i)).toBeInTheDocument();
       expect(screen.getByText(/My Applied Scholarships/i)).toBeInTheDocument();
     });
+
+    // PM-USP must start as Submitted (never Interview Scheduled) and never unlock interview alerts/prep
+    expect(screen.getByText(/No interview in scheme process/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Pending Interview Alert:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Interview Prep Co-Pilot/i)).not.toBeInTheDocument();
+
+    // Non-interview stages progress Submitted -> Document Verification -> Under Review -> Decision Pending
+    fireEvent.click(screen.getByRole('button', { name: /Record Stage → Document Verification/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText('Document Verification').length).toBeGreaterThanOrEqual(1);
+    });
+    expect(
+      screen.queryByRole('button', { name: /Interview Scheduled/i })
+    ).not.toBeInTheDocument();
+
+    // Mark Awarded and Arm Renewal are separate: Arm Renewal appears only AFTER Mark Awarded
+    expect(screen.queryByRole('button', { name: /Arm Renewal/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Mark Awarded$/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Awarded').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByRole('button', { name: /Arm Renewal/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Next-Year Renewal Date:/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Arm Renewal/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Next-Year Renewal Date:/i)).toBeInTheDocument();
+    });
   }, 15000);
 
-  it('supports Demo Quick-Login into Page 5 Dashboard with Interview Co-Pilot and Year-2 Renewal Simulation', async () => {
+  it('supports Demo Quick-Login into Page 5 Dashboard with Interview Co-Pilot, Status Guide, and Year-2 Renewal Simulation', async () => {
     render(<App />);
 
     // Click Demo Quick-Login on Page 1
@@ -231,13 +260,18 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
       expect(screen.getByText(/Welcome back, Aarav Sharma/i)).toBeInTheDocument();
     });
 
-    // All 4 statuses visible in the table
-    expect(screen.getAllByText('Under Process').length).toBeGreaterThanOrEqual(1);
+    // Seeded statuses visible cleanly: PM-USP is Document Verification, FFE is Interview Scheduled
+    expect(screen.getAllByText('Document Verification').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Interview Scheduled').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Awarded').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Rejected').length).toBeGreaterThanOrEqual(1);
 
-    // Pending interview alert banner + Clarity MCQs tab unlocked
+    // Toggle Button & Status Guide and verify student-friendly explanations
+    fireEvent.click(screen.getByRole('button', { name: /Button & Status Guide/i }));
+    expect(screen.getByText(/Inspecting \/ Open Detail:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Arm Renewal:/i)).toBeInTheDocument();
+
+    // Pending interview alert banner + Clarity MCQs tab unlocked for FFE (interview-enabled)
     expect(screen.getByText(/Pending Interview Alert:/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Clarity MCQs/i }));
     await waitFor(() => {
