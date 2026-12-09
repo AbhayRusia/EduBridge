@@ -598,9 +598,9 @@ export const Stage1Onboarding: React.FC<Stage1OnboardingProps> = ({
               onChange={(e) => updateField('maxAutoApplyCount', Number(e.target.value))}
               className={inputClass}
             >
-              {[2, 3, 4, 5, 6].map((n) => (
+              {[3, 4, 6, 8, 12, 25].map((n) => (
                 <option key={n} value={n}>
-                  Up to {n} optimal scholarships
+                  {n === 25 ? 'All eligible (up to 25)' : `Up to ${n} optimal scholarships`}
                 </option>
               ))}
             </select>

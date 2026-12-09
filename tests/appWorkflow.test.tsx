@@ -15,7 +15,7 @@ describe('EduBridge End-to-End 6-Stage UI Workflow', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Agent Selected/i)).toBeInTheDocument();
+      expect(screen.getByText(/Found \d+ Eligible Scholarships/i)).toBeInTheDocument();
     });
 
     // Proceed to Stage 3

@@ -613,6 +613,16 @@ export function App() {
               batchResult={batchResult}
               selectedIds={selectedIds}
               onToggleSelect={handleToggleSelectScholarship}
+              onSelectAllEligible={(eligibleIds) => {
+                setSelectedIds(eligibleIds);
+                appendLog(
+                  2,
+                  'adaptation',
+                  `Student Selected All ${eligibleIds.length} Eligible Scholarships`,
+                  'Expanded auto-apply queue to include all eligible Private, Government, and Specialized scholarships.',
+                  'select_all_eligible'
+                );
+              }}
               onResetToAgentRecommendation={() => {
                 if (batchResult) {
                   setSelectedIds(batchResult.recommendedIds);

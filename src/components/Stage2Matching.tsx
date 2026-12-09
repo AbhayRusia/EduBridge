@@ -1,9 +1,12 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Building2,
   CheckCircle2,
+  CheckSquare,
   Clock,
+  Landmark,
   Sparkles,
   TrendingUp,
   XCircle,
@@ -14,17 +17,23 @@ interface Stage2MatchingProps {
   batchResult: BatchSelectionResult | null;
   selectedIds: string[];
   onToggleSelect: (scholarshipId: string) => void;
+  onSelectAllEligible: (eligibleIds: string[]) => void;
   onResetToAgentRecommendation: () => void;
   onProceedToGaps: () => void;
 }
+
+type TrackFilter = 'all' | 'private' | 'gov' | 'other';
 
 export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
   batchResult,
   selectedIds,
   onToggleSelect,
+  onSelectAllEligible,
   onResetToAgentRecommendation,
   onProceedToGaps,
 }) => {
+  const [trackFilter, setTrackFilter] = useState<TrackFilter>('all');
+
   if (!batchResult) {
     return (
       <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center text-sm text-slate-300">
@@ -35,6 +44,31 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
 
   const eligibleMatches = batchResult.matches.filter((m) => m.eligible);
   const ineligibleMatches = batchResult.matches.filter((m) => !m.eligible);
+
+  const privateEligible = eligibleMatches.filter(
+    (m) => m.scholarship.category === 'Private/Corporate'
+  );
+  const govEligible = eligibleMatches.filter(
+    (m) =>
+      m.scholarship.category === 'State/Government' ||
+      m.scholarship.exclusivityGroup === 'central-govt'
+  );
+  const otherEligible = eligibleMatches.filter(
+    (m) =>
+      m.scholarship.category !== 'Private/Corporate' &&
+      m.scholarship.category !== 'State/Government' &&
+      m.scholarship.exclusivityGroup !== 'central-govt'
+  );
+
+  const filteredEligible =
+    trackFilter === 'private'
+      ? privateEligible
+      : trackFilter === 'gov'
+        ? govEligible
+        : trackFilter === 'other'
+          ? otherEligible
+          : eligibleMatches;
+
   const selectedMatches = batchResult.matches.filter((m) =>
     selectedIds.includes(m.scholarship.id)
   );
@@ -57,6 +91,11 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
 
   const renderCard = (item: MatchResult) => {
     const isSelected = selectedIds.includes(item.scholarship.id);
+    const isPrivate = item.scholarship.category === 'Private/Corporate';
+    const isGov =
+      item.scholarship.category === 'State/Government' ||
+      item.scholarship.exclusivityGroup === 'central-govt';
+
     return (
       <article
         key={item.scholarship.id}
@@ -94,7 +133,20 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
                     Agent Pick
                   </span>
                 )}
-                <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                    isPrivate
+                      ? 'border-sky-500/40 bg-sky-500/15 text-sky-200'
+                      : isGov
+                        ? 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                        : 'border-slate-700 bg-slate-800 text-slate-300'
+                  }`}
+                >
+                  {isPrivate ? (
+                    <Building2 className="h-3 w-3" aria-hidden="true" />
+                  ) : isGov ? (
+                    <Landmark className="h-3 w-3" aria-hidden="true" />
+                  ) : null}
                   {item.scholarship.category}
                 </span>
               </div>
@@ -169,7 +221,7 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
               Stage 2 · Autonomous Batch Optimization
             </span>
             <h2 className="mt-2 text-xl font-bold text-white">
-              Agent Selected {selectedIds.length} Optimal Scholarships (of {eligibleMatches.length} Eligible)
+              Found {eligibleMatches.length} Eligible Scholarships ({privateEligible.length} Private · {govEligible.length} Govt/State · {otherEligible.length} Need/Special)
             </h2>
             <p className="mt-1 max-w-2xl text-sm text-slate-300">
               {batchResult.agentStrategySummary}
@@ -209,21 +261,57 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
         )}
       </section>
 
-      {/* Eligible List */}
+      {/* Eligible List with Track Filters & Select All */}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
-            Eligible Scholarships ({eligibleMatches.length})
-          </h3>
-          <button
-            type="button"
-            onClick={onResetToAgentRecommendation}
-            className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-medium text-slate-300 hover:border-indigo-400 hover:text-white"
-          >
-            Restore Agent Optimal Batch
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter eligible scholarships by track">
+            {(
+              [
+                ['all', `All Eligible (${eligibleMatches.length})`],
+                ['private', `Private & Corporate (${privateEligible.length})`],
+                ['gov', `Government & State (${govEligible.length})`],
+                ['other', `Need & Specialized (${otherEligible.length})`],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={trackFilter === key}
+                onClick={() => setTrackFilter(key)}
+                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                  trackFilter === key
+                    ? 'border-indigo-400 bg-indigo-600 text-white'
+                    : 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={eligibleMatches.length === 0}
+              onClick={() =>
+                onSelectAllEligible(eligibleMatches.map((m) => m.scholarship.id))
+              }
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-40"
+            >
+              <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
+              Select All Eligible ({eligibleMatches.length})
+            </button>
+            <button
+              type="button"
+              onClick={onResetToAgentRecommendation}
+              className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-medium text-slate-300 hover:border-indigo-400 hover:text-white"
+            >
+              Restore Agent Optimal Batch ({batchResult.recommendedIds.length})
+            </button>
+          </div>
         </div>
-        <div className="space-y-3">{eligibleMatches.map(renderCard)}</div>
+
+        <div className="space-y-3">{filteredEligible.map(renderCard)}</div>
       </section>
 
       {/* Ineligible List (Transparent Reasoning) */}

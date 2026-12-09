@@ -83,7 +83,7 @@ describe('EduBridge Express API & Sandboxed Portal', () => {
     const health = await invokeExpress(app, 'GET', '/api/health');
     expect(health.status).toBe(200);
     expect(health.json.status).toBe('ok');
-    expect(health.json.catalogCount).toBe(10);
+    expect(health.json.catalogCount).toBeGreaterThanOrEqual(24);
 
     const profile = SAMPLE_PROFILES[0].profile;
     const matchRes = await invokeExpress(app, 'POST', '/api/agent/match', { profile });

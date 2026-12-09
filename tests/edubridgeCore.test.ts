@@ -67,6 +67,20 @@ describe('EduBridge Core Autonomous Agent Engines', () => {
         m.scholarship.exclusivityGroup === 'central-govt'
     ).length;
     expect(selectedCentralCount).toBeLessThanOrEqual(1);
+
+    // Ensure broad Private & Government eligibility coverage
+    const eligibleMatches = batch.matches.filter((m) => m.eligible);
+    const privateCount = eligibleMatches.filter(
+      (m) => m.scholarship.category === 'Private/Corporate'
+    ).length;
+    const govCount = eligibleMatches.filter(
+      (m) =>
+        m.scholarship.category === 'State/Government' ||
+        m.scholarship.exclusivityGroup === 'central-govt'
+    ).length;
+    expect(eligibleMatches.length).toBeGreaterThanOrEqual(12);
+    expect(privateCount).toBeGreaterThanOrEqual(6);
+    expect(govCount).toBeGreaterThanOrEqual(4);
   });
 
   it('deduplicates shared Stage 3 gap requirements across selected scholarships', () => {

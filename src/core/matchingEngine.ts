@@ -195,7 +195,7 @@ export function runAutonomousBatchSelection(
   profile: StudentProfile,
   catalog: Scholarship[]
 ): BatchSelectionResult {
-  const maxBatch = Math.max(1, Math.min(8, profile.maxAutoApplyCount || 4));
+  const maxBatch = Math.max(1, Math.min(25, profile.maxAutoApplyCount || 6));
   const evaluated = catalog.map((sch) => evaluateScholarship(profile, sch));
 
   // Sort eligible first by composite strategic score (expected value + fit + urgency), ineligible after
