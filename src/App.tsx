@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Activity, LogIn, LogOut } from 'lucide-react';
+import { Activity, GraduationCap, LogIn, LogOut } from 'lucide-react';
 import type {
   AgentLogEntry,
   AgentLogType,
@@ -219,9 +219,8 @@ export function App() {
     appendLog(
       2,
       'plan',
-      'Querying SQLite Official Catalog & Portfolio Optimization',
-      `Evaluating verified open scholarships against ${targetProfile.fullName}'s profile (${targetProfile.scoreValue} ${targetProfile.scoreType}, ${targetProfile.category}, ₹${targetProfile.annualFamilyIncomeLPA} LPA).`,
-      'analyze_profile'
+      'Searching for Scholarships That Fit You',
+      `Checking which open scholarships match ${targetProfile.fullName} (${targetProfile.scoreValue} ${targetProfile.scoreType}, ${targetProfile.category}, ₹${targetProfile.annualFamilyIncomeLPA} LPA family income).`
     );
     try {
       const result = await runMatchingAgent(targetProfile);
@@ -238,10 +237,9 @@ export function App() {
       }
       appendLog(
         2,
-        'tool_call',
-        `Evaluated ${result.matches.length} Verified Scholarships`,
-        result.agentStrategySummary,
-        'select_optimal_batch'
+        'success',
+        `Found ${result.recommendedIds.length} Best-Fit Scholarship(s)`,
+        `Checked ${result.matches.length} scholarship(s) against your profile and picked the top matches with no rule conflicts.`
       );
       return result;
     } finally {
@@ -260,9 +258,8 @@ export function App() {
     appendLog(
       1,
       'plan',
-      `Auto-Filled Onboarding Profile: ${found.profile.fullName}`,
-      `${found.tagline}. Core document vault populated with 5 verified sample proofs.`,
-      'load_student_profile'
+      `Filled Sample Profile: ${found.profile.fullName}`,
+      `${found.tagline}. Added 5 sample documents so you can try out the steps quickly.`
     );
   };
 
@@ -283,9 +280,8 @@ export function App() {
       appendLog(
         1,
         'success',
-        `Demo Quick-Login: ${res.student.fullName}`,
-        `Loaded SQLite demo account with ${res.applications.length} persistent application(s) across Document Verification, Interview Scheduled, Awarded, and Rejected states.`,
-        'demo_login'
+        `Opened Demo Account: ${res.student.fullName}`,
+        `Signed in to a sample student account with ${res.applications.length} example scholarship applications to explore.`
       );
       navigate('/dashboard');
     } catch (err) {
@@ -313,8 +309,7 @@ export function App() {
         1,
         'success',
         `Signed In: ${res.student.fullName}`,
-        `Restored profile vault and ${res.applications.length} saved application(s) from SQLite.`,
-        'login_student'
+        `Welcome back! Loaded your saved profile and ${res.applications.length} scholarship application(s).`
       );
       navigate('/dashboard');
     } catch (err) {
@@ -379,9 +374,8 @@ export function App() {
       appendLog(
         1,
         'success',
-        `Saved Step ${stepNum} to Profile Vault`,
-        `Updated ${profileToSave.fullName}'s profile in SQLite (completed steps: ${nextSteps.join(', ')}).`,
-        'save_onboarding_step'
+        `Saved Step ${stepNum} of Your Profile`,
+        `Saved your Step ${stepNum} details for ${profileToSave.fullName}. Completed step(s): ${nextSteps.join(', ')}.`
       );
       return { syncedToAccount: true };
     }
@@ -401,9 +395,8 @@ export function App() {
       appendLog(
         1,
         'success',
-        `Saved Step 1 & Created Account: ${res.student.fullName}`,
-        'Step 1 saved to SQLite account so progress persists across reloads.',
-        'register_student'
+        `Saved Step 1 & Created Your Account`,
+        `Your account for ${res.student.fullName} is ready, and Step 1 will stay saved even if you refresh the page.`
       );
       return { syncedToAccount: true };
     }
@@ -414,8 +407,7 @@ export function App() {
       1,
       'success',
       `Saved Step ${stepNum} Progress`,
-      `Saved Step ${stepNum} draft locally in browser storage.`,
-      'save_onboarding_draft'
+      `Saved Step ${stepNum} on this device so you don't lose what you typed.`
     );
     return { syncedToAccount: false };
   };
@@ -458,9 +450,8 @@ export function App() {
         appendLog(
           1,
           'success',
-          `Created Student Account: ${res.student.fullName}`,
-          'Stored verified profile and 5 core documents in SQLite.',
-          'register_student'
+          `Created Account for ${res.student.fullName}`,
+          'Saved your personal details, marks, and 5 documents so you can reuse them for every scholarship.'
         );
       }
 
@@ -488,9 +479,8 @@ export function App() {
       appendLog(
         2,
         'adaptation',
-        `Updated Batch Selection (${next.length} Active)`,
-        `${exists ? 'Removed' : 'Added'} "${sch?.name || id}" for gap deduplication.`,
-        'recompute_batch_delta'
+        `Updated Your Scholarship List (${next.length} chosen)`,
+        `${exists ? 'Removed' : 'Added'} "${sch?.name || id}".`
       );
       return next;
     });
@@ -501,9 +491,8 @@ export function App() {
     appendLog(
       3,
       'tool_call',
-      `Deduplicated Requirements Across ${selected.length} Scholarships`,
-      'Reusing onboarding profile and 5 core documents. Prompting only for missing banking, fees, extra docs, and SOPs.',
-      'analyze_scholarship_gaps'
+      `Checked Extra Details Needed for ${selected.length} Scholarship(s)`,
+      'Reused your saved profile and documents. Now only asking once for any extra bank, fee, or short-answer details.'
     );
     setGapsStep('collect');
     navigate('/gaps');
@@ -514,9 +503,8 @@ export function App() {
     appendLog(
       3,
       'tool_call',
-      `Drafting Grounded SOP for ${scholarship.name}`,
-      `Synthesizing "${req.label}" grounded in ${profile.fullName}'s ${profile.branchStream} background.`,
-      'draft_sop_with_gemini'
+      `Writing Draft Answer for ${scholarship.name}`,
+      `Preparing a draft for "${req.label}" using ${profile.fullName}'s ${profile.branchStream} details.`
     );
     const drafted = await draftSopAnswer(profile, scholarship, req);
     setGapData((prev) => ({
@@ -536,9 +524,8 @@ export function App() {
     appendLog(
       3,
       'success',
-      `Draft Ready (${drafted.source === 'gemini' ? 'Gemini API' : 'Grounded Engine'})`,
-      `Populated editable response for "${req.label}".`,
-      'draft_sop_with_gemini'
+      `Draft Answer Ready`,
+      `Created an editable draft for "${req.label}". Please read and adjust it if needed.`
     );
   };
 
@@ -561,15 +548,14 @@ export function App() {
     setBatchProgress({
       completed: 0,
       total: selected.length,
-      label: 'Preparing Autonomous Applications',
+      label: 'Preparing Your Application Forms',
     });
 
     appendLog(
       4,
       'plan',
-      `Starting Autonomous Batch Preparation (${selected.length} Portals)`,
-      'Mapping onboarding + gap data, attaching documents, and running portal pre-flight validators.',
-      'plan_portal_batch'
+      `Preparing ${selected.length} Application Form(s)`,
+      'Filling your saved details and documents into each scholarship form and checking for common mistakes.'
     );
 
     const results: PreparedApplication[] = [];
@@ -582,25 +568,23 @@ export function App() {
       appendLog(
         4,
         'tool_call',
-        `Mapped & Validated: ${sch.name}`,
-        `Mapped ${Object.keys(prepared.mappedPayload).length} fields & ${prepared.attachedDocs.length} documents on ${prepared.portalUrl}.`,
-        'map_portal_fields'
+        `Form Ready: ${sch.name}`,
+        `Filled ${Object.keys(prepared.mappedPayload).length} form answers and attached ${prepared.attachedDocs.length} document(s).`
       );
 
       for (const rec of prepared.autonomousRecoveries) {
         appendLog(
           4,
           'error_recovery',
-          `Auto-Recovered ${rec.issueCode} on ${sch.name}`,
-          `Changed "${rec.beforeValue}" -> "${rec.afterValue}". ${rec.resolutionNote}`,
-          'recover_validation_error'
+          `Auto-Fixed a Detail for ${sch.name}`,
+          `Updated "${rec.beforeValue}" to "${rec.afterValue}". ${rec.resolutionNote}`
         );
       }
 
       setBatchProgress({
         completed: i + 1,
         total: selected.length,
-        label: 'Preparing Autonomous Applications',
+        label: 'Preparing Your Application Forms',
       });
     }
 
@@ -608,9 +592,8 @@ export function App() {
     appendLog(
       4,
       'approval_gate',
-      `Paused at Student Approval Gate (${results.length} Ready)`,
-      'Student must inspect mapped payloads, check declarations, and authorize final submission.',
-      'request_human_approval'
+      `Waiting for Your Approval (${results.length} Ready)`,
+      'Please check your filled forms, tick the confirmation box, and click Submit when ready.'
     );
     setIsRunningAgent(false);
   };
@@ -697,9 +680,8 @@ export function App() {
       appendLog(
         4,
         'success',
-        `Submitted ${submitted.scholarshipName}`,
-        `Approved by student. Tracking ID: ${submitted.trackingId}.`,
-        'submit_portal_application'
+        `Submitted: ${submitted.scholarshipName}`,
+        `Submitted with your permission. Your Tracking ID is ${submitted.trackingId}.`
       );
     } finally {
       setIsRunningAgent(false);
@@ -723,9 +705,8 @@ export function App() {
         appendLog(
           4,
           'success',
-          `Submitted ${submitted.scholarshipName}`,
-          `Approved by student. Tracking ID: ${submitted.trackingId}.`,
-          'submit_portal_application'
+          `Submitted: ${submitted.scholarshipName}`,
+          `Submitted with your permission. Your Tracking ID is ${submitted.trackingId}.`
         );
       }
       setPreparedApps((prev) =>
@@ -757,9 +738,8 @@ export function App() {
       appendLog(
         5,
         'constraint_check',
-        `Blocked Invalid Status Transition for ${target.scholarshipName}`,
-        validation.error,
-        'validate_status_transition'
+        `Could Not Change Status for ${target.scholarshipName}`,
+        validation.error
       );
       return;
     }
@@ -770,14 +750,16 @@ export function App() {
     const leavingAwarded = target.status === 'Awarded' && nextStatus !== 'Awarded';
     const logEntry = {
       timestamp: new Date().toISOString(),
-      title: leavingAwarded ? `Undid Award Confirmation → ${nextStatus}` : `Status Updated to ${nextStatus}`,
+      title: leavingAwarded
+        ? `Undid Award Confirmation → ${nextStatus}`
+        : `Updated Status to ${nextStatus}`,
       detail:
         nextStatus === 'Awarded'
-          ? 'Student independently confirmed winning this award (not verified with provider). Arm Renewal is now unlocked for renewable schemes.'
+          ? 'You marked that you won this scholarship (EduBridge has not checked this with the provider). You can now turn on renewal reminders if this scholarship renews yearly.'
           : nextStatus === 'Interview Scheduled'
-            ? 'Student confirmed reaching the interview stage. Interview Prep Co-Pilot unlocked.'
+            ? 'You marked that you reached the interview stage. Practice videos, notes, and quiz questions are now unlocked in your dashboard.'
             : leavingAwarded
-              ? 'Reverted student-confirmed award and cleared any local renewal tracker.'
+              ? 'Removed the Awarded mark and turned off any renewal reminders for this scholarship.'
               : nextWindow,
     };
 
@@ -809,10 +791,9 @@ export function App() {
 
     appendLog(
       nextStatus === 'Awarded' ? 6 : 5,
-      'success',
+      leavingAwarded ? 'adaptation' : 'success',
       `${target.scholarshipName}: ${nextStatus}`,
-      logEntry.detail,
-      'sync_application_status'
+      logEntry.detail
     );
   };
 
@@ -827,8 +808,8 @@ export function App() {
     const nextWindow = `Student-Confirmed Award — Year-2 Renewal Tracker Armed (${nextRenewalDate})`;
     const logEntry = {
       timestamp: new Date().toISOString(),
-      title: 'Armed Year-2 Renewal Tracker',
-      detail: `Enabled local renewal alerts and continuation checklist ahead of ${nextRenewalDate}. Does not submit a renewal to the provider portal yet.`,
+      title: 'Turned On Next-Year Renewal Reminders',
+      detail: `Set up your renewal reminders and document checklist for ${nextRenewalDate}. Remember to still apply for renewal on the official website.`,
     };
 
     if (session) {
@@ -858,9 +839,8 @@ export function App() {
     appendLog(
       6,
       'success',
-      `Armed Renewal: ${target.scholarshipName}`,
-      logEntry.detail,
-      'arm_renewal_tracker'
+      `Turned On Renewal Reminders: ${target.scholarshipName}`,
+      logEntry.detail
     );
   };
 
@@ -871,8 +851,8 @@ export function App() {
     const nextWindow = 'Student-confirmed Award — not independently verified with provider';
     const logEntry = {
       timestamp: new Date().toISOString(),
-      title: 'Undid Arm Renewal',
-      detail: 'Turned off local Year-2 renewal alerts and cleared the renewal checklist.',
+      title: 'Turned Off Renewal Reminders',
+      detail: 'Turned off next-year renewal reminders and cleared the renewal checklist for this scholarship.',
     };
 
     if (session) {
@@ -902,9 +882,8 @@ export function App() {
     appendLog(
       6,
       'adaptation',
-      `Disarmed Renewal: ${target.scholarshipName}`,
-      logEntry.detail,
-      'disarm_renewal_tracker'
+      `Turned Off Renewal Reminders: ${target.scholarshipName}`,
+      logEntry.detail
     );
   };
 
@@ -942,7 +921,7 @@ export function App() {
       );
     }
 
-    appendLog(6, 'plan', logTitle, logDetail, 'check_renewal_window');
+    appendLog(6, 'plan', logTitle, logDetail);
   };
 
   const handleAdvanceRenewalTimeline = async (applicationId: string) => {
@@ -954,8 +933,8 @@ export function App() {
         const nextMonth = order[Math.min(order.length - 1, idx + 1)];
         return evaluateRenewalRecord({ ...rec, timelineMonth: nextMonth }, sch);
       },
-      'Simulated Next-Year Renewal Window',
-      'Advanced renewal timeline and verified continuation criteria and documents.'
+      'Checked Next-Year Renewal Reminder Stage',
+      'Moved forward on the renewal timeline and checked whether your marks, income, and documents still qualify.'
     );
   };
 
@@ -968,8 +947,8 @@ export function App() {
     await applyRenewalPatch(
       applicationId,
       (rec, sch) => evaluateRenewalRecord({ ...rec, ...patch }, sch),
-      'Updated Renewal Academic & Income Criteria',
-      'Re-evaluated next-year renewal eligibility rules in real time.'
+      'Updated Renewal Marks & Income Details',
+      'Rechecked whether you still meet next year’s scholarship rules.'
     );
   };
 
@@ -991,7 +970,7 @@ export function App() {
           sch
         ),
       'Updated Renewal Document Checklist',
-      `Toggled continuation proof (${docKey}).`
+      'Updated your checklist of documents needed to keep the scholarship next year.'
     );
   };
 
@@ -1003,8 +982,8 @@ export function App() {
         renewalSubmitted: true,
         renewalTrackingId: `EB-REN-2027-${rec.scholarshipId.slice(0, 4).toUpperCase()}`,
       }),
-      'Year-2 Renewal Application Submitted',
-      'Next-year scholarship renewal packet verified and queued for nodal disbursement.'
+      'Saved Year-2 Renewal Application',
+      'Completed your next-year renewal checklist in EduBridge.'
     );
   };
 
@@ -1031,9 +1010,15 @@ export function App() {
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="shrink-0 whitespace-nowrap font-display text-xl font-bold tracking-tight text-[#0F2744]"
+            className="inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg py-1 pr-1.5 font-display text-xl font-bold tracking-tight text-[#0F2744] transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
           >
-            EduBridge
+            <span
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#0F2744] text-blue-200 shadow-xs"
+              aria-hidden="true"
+            >
+              <GraduationCap className="h-4 w-4" />
+            </span>
+            <span>EduBridge</span>
           </button>
 
           {/* Zone 2: Navigation Links */}
@@ -1045,7 +1030,7 @@ export function App() {
               type="button"
               onClick={() => navigate('/')}
               aria-current={route === '/' ? 'page' : undefined}
-              className={`whitespace-nowrap border-b-2 py-5 text-sm font-medium transition ${
+              className={`whitespace-nowrap border-b-2 py-5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-inset ${
                 route === '/'
                   ? 'border-[#1D4ED8] font-semibold text-[#0F2744]'
                   : 'border-transparent text-slate-600 hover:text-[#0F2744]'
@@ -1058,7 +1043,7 @@ export function App() {
               type="button"
               onClick={() => navigate('/dashboard')}
               aria-current={route === '/dashboard' ? 'page' : undefined}
-              className={`whitespace-nowrap border-b-2 py-5 text-sm font-medium transition ${
+              className={`whitespace-nowrap border-b-2 py-5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-inset ${
                 route === '/dashboard'
                   ? 'border-[#1D4ED8] font-semibold text-[#0F2744]'
                   : 'border-transparent text-slate-600 hover:text-[#0F2744]'
@@ -1070,10 +1055,10 @@ export function App() {
             <button
               type="button"
               onClick={() => setShowLogDrawer(true)}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent py-5 text-sm font-medium text-slate-600 transition hover:text-[#0F2744]"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent py-5 text-sm font-medium text-slate-600 transition hover:text-[#0F2744] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-inset"
             >
               <Activity className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
-              Agent Activity Log
+              Activity History
               {logs.length > 0 && (
                 <span className="font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
                   ({logs.length})
@@ -1085,7 +1070,7 @@ export function App() {
               type="button"
               onClick={() => navigate('/catalog')}
               aria-current={route === '/catalog' ? 'page' : undefined}
-              className={`hidden whitespace-nowrap border-b-2 py-5 text-sm font-medium transition sm:inline-block ${
+              className={`hidden whitespace-nowrap border-b-2 py-5 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-inset sm:inline-block ${
                 route === '/catalog'
                   ? 'border-[#1D4ED8] font-semibold text-[#0F2744]'
                   : 'border-transparent text-slate-600 hover:text-[#0F2744]'
@@ -1101,7 +1086,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F2744] transition hover:bg-slate-50"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F2744] transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 Logout ({session.student.fullName.split(' ')[0]})
@@ -1110,7 +1095,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => navigate('/dashboard')}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F2744] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#173761]"
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F2744] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#173761] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D4ED8] focus-visible:ring-offset-2"
               >
                 <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
                 Student Login
@@ -1208,9 +1193,8 @@ export function App() {
               appendLog(
                 2,
                 'adaptation',
-                `Selected All ${eligibleIds.length} Eligible Scholarships`,
-                'Expanded batch queue across all eligible schemes.',
-                'select_all_eligible'
+                `Selected All ${eligibleIds.length} Matching Scholarships`,
+                'Added every scholarship you qualify for to your application list.'
               );
             }}
             onResetToAgentRecommendation={() => {
@@ -1219,9 +1203,8 @@ export function App() {
                 appendLog(
                   2,
                   'adaptation',
-                  'Restored Agent Recommended Batch',
-                  `Reset selection to ${batchResult.recommendedIds.length} conflict-free optimal scholarship(s).`,
-                  'restore_optimal_batch'
+                  'Picked Best-Fit Scholarships Again',
+                  `Reset your list to the ${batchResult.recommendedIds.length} best matching scholarship(s) without rule conflicts.`
                 );
               }
             }}
@@ -1296,7 +1279,7 @@ export function App() {
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Agent Activity Log Drawer"
+          aria-label="Activity History Drawer"
           className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowLogDrawer(false);

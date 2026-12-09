@@ -369,4 +369,46 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
     expect(screen.getByLabelText(/Current City \/ District/i)).toHaveValue('Durg');
     expect(screen.getByLabelText(/Permanent \/ Home Domicile State/i)).toHaveValue('Chhattisgarh');
   }, 15000);
+
+  it('renders navbar brand icon, quick-filter chips, scannable eligibility tags, and personalized match badges when logged in', async () => {
+    render(<App />);
+
+    // 1. Navbar brand button contains icon + EduBridge text
+    const brandBtn = screen.getByRole('button', { name: /EduBridge/i });
+    expect(brandBtn.querySelector('svg')).toBeTruthy();
+
+    // 2. Scannable eligibility tags & quick-filter chip bar render on Browse Scholarships
+    await waitFor(() => {
+      expect(screen.getAllByText('Pan-India').length).toBeGreaterThanOrEqual(1);
+    });
+    expect(screen.getAllByText('No Interview').length).toBeGreaterThanOrEqual(1);
+
+    const quickFilterGroup = screen.getByRole('group', { name: /Quick scholarship filters/i });
+    expect(quickFilterGroup).toBeInTheDocument();
+
+    // Filter to ₹50k+ schemes
+    fireEvent.click(screen.getByRole('button', { name: /Filter to scholarships offering 50,000 INR/i }));
+    expect(screen.queryByText(/PM-USP Central Sector Scheme/i)).not.toBeInTheDocument();
+
+    // Reset to All
+    fireEvent.click(screen.getByRole('button', { name: /Show all scholarships/i }));
+    expect(screen.getByText(/PM-USP Central Sector Scheme/i)).toBeInTheDocument();
+
+    // 3. Log in via Demo Quick-Login, return to Browse Scholarships, verify personalized match badges & Check Fit button
+    fireEvent.click(screen.getByRole('button', { name: /Aarav Sharma \(OBC\)/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Welcome back, Aarav Sharma/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Browse Scholarships/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Eligible · \d+% Fit/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByRole('button', { name: /Check Fit in Matches/i }).length).toBeGreaterThanOrEqual(1);
+    });
+
+    // Click "Eligible for Me" quick filter chip
+    fireEvent.click(screen.getByRole('button', { name: /Filter to scholarships eligible for your profile/i }));
+    expect(screen.queryByText('Not Eligible')).not.toBeInTheDocument();
+  }, 15000);
 });
