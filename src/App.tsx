@@ -4,6 +4,7 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
+  Database,
   FileSearch,
   Layers,
   Mic,
@@ -42,6 +43,7 @@ import { Stage3GapCollector } from './components/Stage3GapCollector';
 import { Stage4AutoApply } from './components/Stage4AutoApply';
 import { Stage5InterviewHub } from './components/Stage5InterviewHub';
 import { Stage6RenewalTracker } from './components/Stage6RenewalTracker';
+import { OfficialCatalogPanel } from './components/OfficialCatalogPanel';
 
 const WORKFLOW_STEPS: Array<{
   stage: WorkflowStage;
@@ -76,6 +78,7 @@ export function App() {
     label: string;
   } | null>(null);
   const [geminiConfigured, setGeminiConfigured] = useState(false);
+  const [showOfficialCatalog, setShowOfficialCatalog] = useState(false);
 
   useEffect(() => {
     fetchHealthStatus().then((h) => setGeminiConfigured(h.geminiConfigured));
@@ -546,6 +549,19 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => setShowOfficialCatalog((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
+                showOfficialCatalog
+                  ? 'border-indigo-400 bg-indigo-600 text-white'
+                  : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-indigo-400 hover:text-white'
+              }`}
+            >
+              <Database className="h-3 w-3" aria-hidden="true" />
+              {showOfficialCatalog ? 'Back to Workflow' : 'Official SQL Catalog'}
+            </button>
+
+            <button
+              type="button"
               onClick={handleResetAll}
               className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-white"
             >
@@ -598,7 +614,11 @@ export function App() {
         className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12"
       >
         <div className="lg:col-span-8">
-          {stage === 1 && (
+          {showOfficialCatalog ? (
+            <OfficialCatalogPanel profile={profile} />
+          ) : (
+            <>
+              {stage === 1 && (
             <Stage1Onboarding
               profile={profile}
               onChangeProfile={setProfile}
@@ -683,6 +703,8 @@ export function App() {
               onToggleRenewalDoc={handleToggleRenewalDoc}
               onSubmitRenewal={handleSubmitRenewal}
             />
+          )}
+            </>
           )}
         </div>
 

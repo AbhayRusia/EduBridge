@@ -7,6 +7,12 @@ import type {
   Scholarship,
   StudentProfile,
 } from '../types/edubridge';
+import type {
+  DbRecommendationResponse,
+  DbScholarshipRecord,
+  DbScholarshipStatus,
+  StudentQueryCriteria,
+} from '../types/scholarshipDb';
 import { SCHOLARSHIP_CATALOG } from '../data/scholarships';
 import { runAutonomousBatchSelection } from '../core/matchingEngine';
 import { generateGroundedSopDraft } from '../core/gapEngine';
@@ -125,3 +131,55 @@ export async function fetchInterviewPrepPackage(
     return generateGroundedInterviewPrep(profile, scholarship, gapData, roundNumber);
   }
 }
+
+export async function fetchDbScholarships(params?: {
+  status?: DbScholarshipStatus;
+  search?: string;
+  needsRefresh?: boolean;
+}): Promise<DbScholarshipRecord[]> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.search) qs.set('search', params.search);
+  if (params?.needsRefresh) qs.set('needsRefresh', 'true');
+  const url = `/api/db/scholarships${qs.toString() ? `?${qs.toString()}` : ''}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch SQL scholarship catalog (${res.status})`);
+  }
+  const data = (await res.json()) as { records: DbScholarshipRecord[] };
+  return data.records;
+}
+
+export async function queryDbRecommendations(
+  criteria: StudentQueryCriteria,
+  includeUpcoming = false
+): Promise<DbRecommendationResponse> {
+  return postJson<DbRecommendationResponse>('/api/db/recommend', {
+    criteria,
+    includeUpcoming,
+  });
+}
+
+export async function refreshDbScholarship(
+  id: string,
+  payload: {
+    status: DbScholarshipStatus;
+    applicationStartDate?: string | null;
+    applicationDeadlineDate?: string | null;
+    nextRefreshDueDate?: string | null;
+    verificationNotes?: string | null;
+  }
+): Promise<DbScholarshipRecord> {
+  const res = await fetch(`/api/db/scholarships/${encodeURIComponent(id)}/refresh`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody.error || `Refresh failed (${res.status})`);
+  }
+  const data = (await res.json()) as { record: DbScholarshipRecord };
+  return data.record;
+}
+
