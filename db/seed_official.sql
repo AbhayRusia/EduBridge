@@ -5,7 +5,7 @@
 -- Data Integrity Policy:
 -- - Zero Buddy4Study or aggregator sources used.
 -- - All records come from official government portals (scholarships.gov.in,
---   aicte-india.org, online-inspire.gov.in, ugc.gov.in, mahadbt.maharashtra.gov.in)
+--   aicte.gov.in, online-inspire.gov.in, ugc.gov.in, mahadbt.maharashtra.gov.in)
 --   or official provider portals (scholarships.reliancefoundation.org, ffe.org).
 -- - Where current-cycle open/deadline dates are published dynamically per
 --   academic cycle and were not confirmed from a live open notice, status is
@@ -42,7 +42,7 @@ INSERT INTO scholarships (
   'INR 50,000/year lump sum towards tuition and incidental educational expenses for up to 4 years (3 years for lateral entry).',
   '2026-06-01', '2026-12-31', 'https://scholarships.gov.in',
   'pan_india', 'India', 'central_govt', 'open',
-  'Eligibility, INR 50,000/year grant, and AY 2026-27 NSP student deadline (2026-12-31) verified on scholarships.gov.in / aicte-india.org on 2026-12-08.',
+  'Eligibility, INR 50,000/year grant, and AY 2026-27 NSP student deadline (2026-12-31) verified on scholarships.gov.in / aicte.gov.in on 2026-12-08.',
   '2026-12-08T00:00:00Z', '2026-12-28'
 ),
 (
@@ -55,7 +55,7 @@ INSERT INTO scholarships (
   'INR 50,000/year towards tuition and study support for up to 4 years (3 years for lateral entry).',
   '2026-06-01', '2026-12-31', 'https://scholarships.gov.in',
   'pan_india', 'India', 'central_govt', 'open',
-  'Eligibility, INR 50,000/year grant, and AY 2026-27 NSP student deadline (2026-12-31) verified on scholarships.gov.in / aicte-india.org on 2026-12-08.',
+  'Eligibility, INR 50,000/year grant, and AY 2026-27 NSP student deadline (2026-12-31) verified on scholarships.gov.in / aicte.gov.in on 2026-12-08.',
   '2026-12-08T00:00:00Z', '2026-12-28'
 ),
 (
@@ -252,9 +252,9 @@ INSERT INTO scholarship_sources (
   verification_status, verification_notes
 ) VALUES
 ('src-csscus-nsp', 'nsp-pm-usp-csscus', 'National Scholarship Portal (Ministry of Education)', 'https://scholarships.gov.in', 'national_portal', 1, '2026-12-08', 'verified', 'Scheme rules, INR amounts, and AY 2026-27 student deadline (2026-12-31) verified on scholarships.gov.in.'),
-('src-pragati-aicte', 'aicte-pragati-degree', 'AICTE & National Scholarship Portal', 'https://www.aicte-india.org', 'govt_department', 1, '2026-12-08', 'verified', 'Eligibility, INR 50,000/year grant, and AY 2026-27 NSP deadline (2026-12-31) verified.'),
+('src-pragati-aicte', 'aicte-pragati-degree', 'AICTE & National Scholarship Portal', 'https://www.aicte.gov.in/', 'govt_department', 1, '2026-12-08', 'verified', 'Eligibility, INR 50,000/year grant, and AY 2026-27 NSP deadline (2026-12-31) verified.'),
 ('src-pragati-nsp', 'aicte-pragati-degree', 'National Scholarship Portal', 'https://scholarships.gov.in', 'national_portal', 1, '2026-12-08', 'verified', 'Official application portal and 2026-12-31 student closing date verified on scholarships.gov.in.'),
-('src-saksham-aicte', 'aicte-saksham-degree', 'AICTE & National Scholarship Portal', 'https://www.aicte-india.org', 'govt_department', 1, '2026-12-08', 'verified', '40% disability rule, INR 50,000/year, and AY 2026-27 NSP deadline (2026-12-31) verified.'),
+('src-saksham-aicte', 'aicte-saksham-degree', 'AICTE & National Scholarship Portal', 'https://www.aicte.gov.in/', 'govt_department', 1, '2026-12-08', 'verified', '40% disability rule, INR 50,000/year, and AY 2026-27 NSP deadline (2026-12-31) verified.'),
 ('src-inspire-dst', 'dst-inspire-she', 'Department of Science and Technology (INSPIRE Portal)', 'https://www.online-inspire.gov.in', 'official_application_page', 1, '2026-12-08', 'verified', '2026-11-07 to 2026-12-07 call window verified closed as of 2026-12-08 on online-inspire.gov.in.'),
 ('src-ishan-ugc', 'ugc-ishan-uday-ner', 'University Grants Commission (UGC) / NSP', 'https://www.ugc.gov.in', 'govt_department', 1, '2026-12-08', 'verified', 'NER domicile states, INR 80,000/year award, and AY 2026-27 NSP deadline (2026-12-31) verified.'),
 ('src-tcsc-nsp', 'nsp-top-class-sc', 'Ministry of Social Justice & Empowerment / NSP', 'https://scholarships.gov.in', 'national_portal', 1, '2026-12-08', 'partially_verified', 'SC category and INR 8L cap verified; notified institute list and active cycle dates require live portal check.'),

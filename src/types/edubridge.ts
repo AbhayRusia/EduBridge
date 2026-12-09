@@ -128,14 +128,19 @@ export interface Scholarship {
   summary: string;
   eligibility: {
     minScorePercent: number;
+    minCgpa?: number;
     maxIncomeLPA: number;
+    hasIncomeLimit?: boolean;
     allowedCategories: SocialCategory[];
     allowedEducationLevels: EducationLevel[];
+    allowedStudyYears?: string[];
     allowedGenders?: Array<'Female' | 'Male' | 'Non-Binary' | 'Prefer not to say'>;
     requiredDomicileStates?: string[];
     preferredBranches?: string[];
+    courseFieldLabel?: string;
     requiredSpecialTags?: SpecialTag[];
     pwdPriority?: boolean;
+    qualitativeCriteria?: string[];
   };
   portalSchema: {
     portalUrl: string;

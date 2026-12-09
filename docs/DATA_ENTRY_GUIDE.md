@@ -8,7 +8,7 @@ This guide defines how scholarship records are sourced, normalized, verified, an
 
 - **Allowed as official sources (`is_official_source = 1`):**
   - National Scholarship Portal (`scholarships.gov.in`)
-  - Central & State Government department portals (e.g., `aicte-india.org`, `online-inspire.gov.in`, `ugc.gov.in`, `mahadbt.maharashtra.gov.in`, `sje.rajasthan.gov.in`, `scholarship.up.gov.in`)
+  - Central & State Government department portals (e.g., `aicte.gov.in`, `online-inspire.gov.in`, `ugc.gov.in`, `mahadbt.maharashtra.gov.in`, `sje.rajasthan.gov.in`, `scholarship.up.gov.in`)
   - Official provider websites for foundations, companies, banks, universities, and trusts (e.g., `scholarships.reliancefoundation.org`, `ffe.org`)
   - Official scheme guidelines PDFs and application pages linked directly from those domains
 - **Strict Exclusion:**

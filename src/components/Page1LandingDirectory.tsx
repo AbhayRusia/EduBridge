@@ -41,6 +41,86 @@ function isSafeHttpUrl(url: string): boolean {
   }
 }
 
+function formatEligibilitySummary(sch: Scholarship): string {
+  const el = sch.eligibility;
+  const parts: string[] = [];
+
+  if (el.allowedEducationLevels.length >= 4) {
+    parts.push('Class 11 to PG / Diploma');
+  } else {
+    parts.push(el.allowedEducationLevels.join(', '));
+  }
+
+  if (el.allowedStudyYears?.length) {
+    parts.push(el.allowedStudyYears.join(' / '));
+  }
+
+  if (el.courseFieldLabel) {
+    parts.push(el.courseFieldLabel);
+  } else if (el.preferredBranches?.length) {
+    parts.push(el.preferredBranches.slice(0, 3).join(', '));
+  }
+
+  if (el.allowedGenders?.length === 1 && el.allowedGenders[0] === 'Female') {
+    parts.push('Female students only');
+  }
+
+  if (el.minCgpa) {
+    parts.push(
+      sch.id === 'reliance-foundation-pg'
+        ? `CGPA ≥${el.minCgpa} or GATE 550–1000`
+        : `CGPA ≥${el.minCgpa}`
+    );
+  } else if (el.minScorePercent > 0) {
+    parts.push(`Min ${el.minScorePercent}% marks`);
+  }
+
+  const hasIncomeCap = el.hasIncomeLimit ?? el.maxIncomeLPA < 90;
+  if (hasIncomeCap) {
+    parts.push(`Family income ≤₹${el.maxIncomeLPA} LPA`);
+  } else {
+    parts.push('No income limit');
+  }
+
+  if (el.pwdPriority && !el.qualitativeCriteria?.some((q) => q.includes('PwD'))) {
+    parts.push('PwD ≥40% benchmark disability');
+  }
+
+  if (el.qualitativeCriteria?.length) {
+    for (const note of el.qualitativeCriteria) {
+      if (!parts.includes(note)) {
+        parts.push(note);
+      }
+    }
+  }
+
+  return parts.join(' · ');
+}
+
+function formatCategoryLabel(sch: Scholarship): string {
+  if (sch.eligibility.allowedCategories.length >= 5) {
+    return 'All categories';
+  }
+  if (sch.id === 'nsp-post-matric-obc-ebc-dnt') {
+    return 'OBC, EBC, DNT';
+  }
+  if (sch.id === 'mahadbt-rajarshi-shahu-ebc') {
+    return 'General, EWS, SEBC';
+  }
+  return sch.eligibility.allowedCategories.join(', ');
+}
+
+function formatDomicileLabel(sch: Scholarship): string {
+  const states = sch.eligibility.requiredDomicileStates;
+  if (!states || states.length === 0) {
+    return 'Pan-India';
+  }
+  if (states.length === 8 && states.includes('Assam')) {
+    return 'North Eastern Region (8 states)';
+  }
+  return `${states.join(', ')} domicile`;
+}
+
 export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
   scholarships,
   session,
@@ -90,9 +170,6 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
             <h1 className="text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-[2.65rem]">
               Create one verified student profile. Let EduBridge apply, coach, and renew for you.
             </h1>
-            <p className="max-w-2xl text-base leading-relaxed text-slate-200">
-              Passive listing portals stop at search links and force you to re-enter forms on every website. EduBridge evaluates your eligibility against verified official portals, deduplicates missing documents, auto-fills multi-portal applications, guides you through interviews, and tracks next-year renewals.
-            </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <button
@@ -379,26 +456,21 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
                       </div>
                     </div>
 
-                    <p className="text-sm leading-relaxed text-slate-600">{sch.summary}</p>
-
                     {/* Clean unboxed eligibility & lifecycle metadata */}
-                    <dl className="grid gap-x-4 gap-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-600 sm:grid-cols-2">
-                      <div>
+                    <dl className="grid gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-xs text-slate-600 sm:grid-cols-2">
+                      <div className="sm:col-span-2 leading-relaxed">
                         <dt className="inline font-semibold text-slate-800">Eligibility: </dt>
                         <dd className="inline tabular-nums">
-                          {sch.eligibility.allowedEducationLevels.join(', ')} · ≥
-                          {sch.eligibility.minScorePercent}% · Income ≤₹
-                          {sch.eligibility.maxIncomeLPA} LPA
+                          {formatEligibilitySummary(sch)}
                         </dd>
                       </div>
                       <div>
                         <dt className="inline font-semibold text-slate-800">Categories: </dt>
-                        <dd className="inline">
-                          {sch.eligibility.allowedCategories.join(', ')}
-                          {sch.eligibility.requiredDomicileStates?.length
-                            ? ` · ${sch.eligibility.requiredDomicileStates.join(', ')}`
-                            : ''}
-                        </dd>
+                        <dd className="inline">{formatCategoryLabel(sch)}</dd>
+                      </div>
+                      <div>
+                        <dt className="inline font-semibold text-slate-800">Domicile: </dt>
+                        <dd className="inline">{formatDomicileLabel(sch)}</dd>
                       </div>
                       <div>
                         <dt className="inline font-semibold text-slate-800">Interview: </dt>

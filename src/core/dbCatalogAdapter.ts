@@ -105,33 +105,59 @@ export function studentProfileToQueryCriteria(profile: StudentProfile): StudentQ
   };
 }
 
+const QUALITATIVE_LABELS: Record<string, string> = {
+  board_80th_percentile_no_gap_year: 'Class 12 ≥80th percentile · No gap year',
+  max_two_girls_per_family_aicte_inst: 'AICTE-approved institute · Max 2 girls/family',
+  pwd_40_percent: 'PwD ≥40% benchmark disability',
+  top_1_percent_board_or_top_10k_jee_neet: 'Top 1% Class 12 or JEE/NEET Top 10,000',
+  ugc_2f_12b_institution_and_ner_class12: 'Class 12 from NER · UGC-recognized institute',
+  notified_premier_institution_slot: 'Notified premier institute (IIT/NIT/IIM)',
+  resident_indian_and_aptitude_test: 'Resident Indian · Online Aptitude Test',
+  open_merit_entrance_rank_cutoff: 'JEE/NEET/CLAT/CET merit rank',
+  cap_admission_required: 'CAP counseling admission',
+};
+
 export function dbRecordToScholarship(record: DbScholarshipRecord): Scholarship {
   const s = record.scholarship;
   const rules = record.rules;
 
   let minScorePercent = 0;
+  let minCgpa: number | undefined;
   let maxIncomeLPA = 100;
+  let hasIncomeLimit = false;
   let allowedCategories: SocialCategory[] = ALL_CATEGORIES;
   let allowedEducationLevels: EducationLevel[] = ALL_LEVELS;
+  let allowedStudyYears: string[] | undefined;
   let allowedGenders: Scholarship['eligibility']['allowedGenders'];
   let requiredDomicileStates: string[] | undefined;
   let preferredBranches: string[] | undefined;
+  let courseFieldLabel: string | undefined;
   let pwdPriority = false;
   const humanReviewNotes: string[] = [];
+  const qualitativeCriteria: string[] = [];
 
   for (const r of rules) {
     if (r.requiresHumanReview || r.operator === 'manual_review') {
       humanReviewNotes.push(r.notes || r.valueText || 'Manual eligibility review required');
     }
 
+    if (r.otherConditionKey && QUALITATIVE_LABELS[r.otherConditionKey]) {
+      const label = QUALITATIVE_LABELS[r.otherConditionKey];
+      if (!qualitativeCriteria.includes(label)) {
+        qualitativeCriteria.push(label);
+      }
+    }
+
     if (r.ruleType === 'min_marks_percent') {
       minScorePercent = r.minMarksPercent ?? r.valueNumeric ?? 0;
     } else if (r.ruleType === 'min_cgpa') {
       const cgpa = r.minCgpa ?? r.valueNumeric ?? 0;
+      minCgpa = cgpa > 0 ? cgpa : undefined;
       minScorePercent = Math.max(minScorePercent, Math.round(cgpa * 9.5 * 10) / 10);
     } else if (r.ruleType === 'max_family_income_inr') {
       const inr = r.maxFamilyIncomeINR ?? r.valueNumeric ?? 10000000;
       maxIncomeLPA = Math.round((inr / 100000) * 100) / 100;
+      hasIncomeLimit = true;
     } else if (r.ruleType === 'category') {
       const vals = parseJsonArray(r.valueJson, r.valueText || r.category);
       const valid = vals.filter((v): v is SocialCategory =>
@@ -144,6 +170,16 @@ export function dbRecordToScholarship(record: DbScholarshipRecord): Scholarship 
         ALL_LEVELS.includes(v as EducationLevel)
       );
       if (valid.length > 0) allowedEducationLevels = valid;
+    } else if (r.ruleType === 'study_year') {
+      if (r.valueText) {
+        allowedStudyYears = r.valueText
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+      } else {
+        const vals = parseJsonArray(r.valueJson, r.studyYear);
+        if (vals.length > 0) allowedStudyYears = vals;
+      }
     } else if (r.ruleType === 'gender') {
       const vals = parseJsonArray(r.valueJson, r.valueText || r.gender);
       if (vals.length > 0) {
@@ -155,6 +191,7 @@ export function dbRecordToScholarship(record: DbScholarshipRecord): Scholarship 
     } else if (r.ruleType === 'course_field') {
       const vals = parseJsonArray(r.valueJson, r.valueText || r.courseField);
       if (vals.length > 0) preferredBranches = vals;
+      if (r.courseField) courseFieldLabel = r.courseField;
     } else if (r.ruleType === 'pwd_status') {
       pwdPriority = true;
     }
@@ -243,13 +280,18 @@ export function dbRecordToScholarship(record: DbScholarshipRecord): Scholarship 
     summary: s.shortSummary,
     eligibility: {
       minScorePercent,
+      minCgpa,
       maxIncomeLPA,
+      hasIncomeLimit,
       allowedCategories,
       allowedEducationLevels,
+      allowedStudyYears,
       allowedGenders,
       requiredDomicileStates,
       preferredBranches,
+      courseFieldLabel,
       pwdPriority: pwdPriority || undefined,
+      qualitativeCriteria: qualitativeCriteria.length > 0 ? qualitativeCriteria : undefined,
     },
     portalSchema: {
       portalUrl: s.applicationUrl,

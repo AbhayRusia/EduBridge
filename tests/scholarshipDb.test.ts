@@ -276,7 +276,7 @@ describe('EduBridge Portable SQLite Scholarship Database', () => {
         {
           id: 'src-aicte',
           sourceOrganization: 'AICTE / NSP',
-          sourceUrl: 'https://www.aicte-india.org',
+          sourceUrl: 'https://www.aicte.gov.in/',
           sourceType: 'govt_department',
           isOfficialSource: true,
           checkedDate: '2026-12-08',
@@ -307,7 +307,7 @@ describe('EduBridge Portable SQLite Scholarship Database', () => {
     expect(rec.derivedAssessment.humanReviewNotes).toContain(
       'Verify AICTE institution approval and family limit manually.'
     );
-    expect(rec.derivedAssessment.officialSources[0].url).toBe('https://www.aicte-india.org');
+    expect(rec.derivedAssessment.officialSources[0].url).toBe('https://www.aicte.gov.in/');
     expect(rec.sourceRecord.requiredDocuments[0].documentName).toBe('State/UT Income Certificate');
     // Source row remains untouched (no derived score properties mixed into source facts)
     expect('fitScore' in rec.sourceRecord.scholarship).toBe(false);

@@ -81,6 +81,25 @@ export function openScholarshipDb(options: OpenDbOptions = {}): DatabaseSync {
     }
   }
 
+  // Idempotent migration: update deprecated aicte-india.org domain to official aicte.gov.in portal
+  db.prepare(
+    `UPDATE scholarship_sources
+     SET source_url = ?
+     WHERE source_url LIKE '%aicte-india.org%'`
+  ).run('https://www.aicte.gov.in/');
+
+  db.prepare(
+    `UPDATE scholarships
+     SET application_url = ?
+     WHERE application_url LIKE '%aicte-india.org%'`
+  ).run('https://www.aicte.gov.in/');
+
+  db.prepare(
+    `UPDATE scholarships
+     SET verification_notes = REPLACE(verification_notes, 'aicte-india.org', 'aicte.gov.in')
+     WHERE verification_notes LIKE '%aicte-india.org%'`
+  ).run();
+
   return db;
 }
 
