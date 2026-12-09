@@ -22,6 +22,7 @@ import { createInitialRenewalRecord, evaluateRenewalRecord } from './core/renewa
 import {
   demoLoginStudent,
   draftSopAnswer,
+  fetchCurrentSession,
   fetchHealthStatus,
   fetchScholarshipsCatalog,
   loginStudent,
@@ -57,6 +58,56 @@ function normalizeRoute(pathname: string): AppRoutePath {
   return VALID_ROUTES.includes(clean as AppRoutePath) ? (clean as AppRoutePath) : '/';
 }
 
+const SESSION_TOKEN_KEY = 'edubridge_session_token_v1';
+const ONBOARDING_DRAFT_KEY = 'edubridge_onboarding_draft_v1';
+
+function readStoredToken(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage.getItem(SESSION_TOKEN_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredToken(token: string | null): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (token) {
+      window.localStorage.setItem(SESSION_TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(SESSION_TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
+function readOnboardingDraft(): StudentProfile | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const raw = window.localStorage.getItem(ONBOARDING_DRAFT_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StudentProfile;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return { ...EMPTY_PROFILE, ...parsed };
+  } catch {
+    return null;
+  }
+}
+
+function writeOnboardingDraft(profile: StudentProfile | null): void {
+  try {
+    if (typeof window === 'undefined') return;
+    if (profile) {
+      window.localStorage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(profile));
+    } else {
+      window.localStorage.removeItem(ONBOARDING_DRAFT_KEY);
+    }
+  } catch {
+    // Ignore storage quota issues
+  }
+}
+
 export function App() {
   const [route, setRoute] = useState<AppRoutePath>(() =>
     typeof window !== 'undefined' ? normalizeRoute(window.location.pathname) : '/'
@@ -66,7 +117,7 @@ export function App() {
 
   const [session, setSession] = useState<StudentAccountSession | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [profile, setProfile] = useState<StudentProfile>(EMPTY_PROFILE);
+  const [profile, setProfile] = useState<StudentProfile>(() => readOnboardingDraft() ?? EMPTY_PROFILE);
   const [gapData, setGapData] = useState<CollectedGapData>(() => createInitialGapData());
   const [applications, setApplications] = useState<StudentApplicationRecord[]>([]);
 
@@ -113,6 +164,25 @@ export function App() {
     fetchScholarshipsCatalog()
       .then((list) => setScholarships(list))
       .catch(() => {});
+
+    const savedToken = readStoredToken();
+    if (savedToken) {
+      fetchCurrentSession(savedToken)
+        .then((restored) => {
+          if (restored) {
+            setSession({ token: savedToken, student: restored.student });
+            setProfile(restored.student.profile);
+            setGapData(restored.student.gapData);
+            setApplications(restored.applications);
+            writeOnboardingDraft(null);
+          } else {
+            writeStoredToken(null);
+          }
+        })
+        .catch(() => {
+          writeStoredToken(null);
+        });
+    }
   }, []);
 
   const appendLog = (
@@ -195,6 +265,8 @@ export function App() {
     setAuthError(null);
     try {
       const res = await demoLoginStudent(presetId);
+      writeStoredToken(res.token);
+      writeOnboardingDraft(null);
       setSession({ token: res.token, student: res.student });
       setProfile(res.student.profile);
       setGapData(res.student.gapData);
@@ -222,6 +294,8 @@ export function App() {
     setAuthError(null);
     try {
       const res = await loginStudent(email, password);
+      writeStoredToken(res.token);
+      writeOnboardingDraft(null);
       setSession({ token: res.token, student: res.student });
       setProfile(res.student.profile);
       setGapData(res.student.gapData);
@@ -246,6 +320,8 @@ export function App() {
 
   const handleLogout = async () => {
     const token = session?.token;
+    writeStoredToken(null);
+    writeOnboardingDraft(null);
     setSession(null);
     setProfile(EMPTY_PROFILE);
     setGapData(createInitialGapData());
@@ -259,30 +335,118 @@ export function App() {
     navigate('/');
   };
 
+  const handleProfileChange = (nextProfile: StudentProfile) => {
+    setProfile(nextProfile);
+    if (!session) {
+      writeOnboardingDraft(nextProfile);
+    }
+  };
+
+  const handleSaveOnboardingStep = async (
+    stepNum: 1 | 2 | 3,
+    updatedProfile: StudentProfile,
+    password?: string
+  ): Promise<{ syncedToAccount: boolean }> => {
+    setAuthError(null);
+    const existingSteps = updatedProfile.onboardingCompletedSteps || [];
+    const nextSteps = Array.from(new Set<1 | 2 | 3>([...existingSteps, stepNum])).sort(
+      (a, b) => a - b
+    );
+    const profileToSave: StudentProfile = {
+      ...updatedProfile,
+      onboardingCompletedSteps: nextSteps,
+    };
+
+    if (session) {
+      await saveStudentProfileRemote(session.token, profileToSave, gapData);
+      setProfile(profileToSave);
+      setSession({
+        ...session,
+        student: {
+          ...session.student,
+          fullName: profileToSave.fullName,
+          profile: profileToSave,
+          gapData,
+        },
+      });
+      writeOnboardingDraft(null);
+      appendLog(
+        1,
+        'success',
+        `Saved Step ${stepNum} to Profile Vault`,
+        `Updated ${profileToSave.fullName}'s profile in SQLite (completed steps: ${nextSteps.join(', ')}).`,
+        'save_onboarding_step'
+      );
+      return { syncedToAccount: true };
+    }
+
+    if (stepNum === 1 && password && password.trim().length >= 6) {
+      const res = await registerStudent({
+        email: profileToSave.email,
+        password,
+        profile: profileToSave,
+        gapData,
+      });
+      writeStoredToken(res.token);
+      writeOnboardingDraft(null);
+      setSession({ token: res.token, student: res.student });
+      setProfile(res.student.profile);
+      setApplications(res.applications);
+      appendLog(
+        1,
+        'success',
+        `Saved Step 1 & Created Account: ${res.student.fullName}`,
+        'Step 1 saved to SQLite account so progress persists across reloads.',
+        'register_student'
+      );
+      return { syncedToAccount: true };
+    }
+
+    setProfile(profileToSave);
+    writeOnboardingDraft(profileToSave);
+    appendLog(
+      1,
+      'success',
+      `Saved Step ${stepNum} Progress`,
+      `Saved Step ${stepNum} draft locally in browser storage.`,
+      'save_onboarding_draft'
+    );
+    return { syncedToAccount: false };
+  };
+
   const handleRegisterAndMatch = async (password?: string) => {
     setIsRunningAgent(true);
     setAuthError(null);
     try {
-      let activeProfile = profile;
+      const completedProfile: StudentProfile = {
+        ...profile,
+        onboardingCompletedSteps: [1, 2, 3],
+      };
+      let activeProfile = completedProfile;
       if (session) {
-        await saveStudentProfileRemote(session.token, profile, gapData);
+        await saveStudentProfileRemote(session.token, completedProfile, gapData);
+        setProfile(completedProfile);
         setSession({
           ...session,
           student: {
             ...session.student,
-            fullName: profile.fullName,
-            profile,
+            fullName: completedProfile.fullName,
+            profile: completedProfile,
             gapData,
           },
         });
+        writeOnboardingDraft(null);
       } else {
         const res = await registerStudent({
-          email: profile.email,
+          email: completedProfile.email,
           password: password || '',
-          profile,
+          profile: completedProfile,
           gapData,
         });
+        writeStoredToken(res.token);
+        writeOnboardingDraft(null);
         setSession({ token: res.token, student: res.student });
+        setProfile(res.student.profile);
         setApplications(res.applications);
         activeProfile = res.student.profile;
         appendLog(
@@ -926,9 +1090,10 @@ export function App() {
           <Stage1Onboarding
             profile={profile}
             session={session}
-            onChangeProfile={setProfile}
+            onChangeProfile={handleProfileChange}
             onLoadSample={handleLoadSample}
             onDemoQuickLogin={handleDemoQuickLogin}
+            onSaveStep={handleSaveOnboardingStep}
             onRegisterAndMatch={handleRegisterAndMatch}
             isMatching={isRunningAgent}
             authError={authError}

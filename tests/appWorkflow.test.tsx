@@ -96,6 +96,7 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
   let db: ReturnType<typeof openScholarshipDb>;
 
   beforeEach(() => {
+    window.localStorage.clear();
     window.history.pushState({}, '', '/');
     window.scrollTo = vi.fn();
     db = openScholarshipDb({ dbPath: ':memory:', seedIfEmpty: true });
@@ -262,5 +263,62 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
     await waitFor(() => {
       expect(screen.getByText(/Upcoming Renewal Alert/i)).toBeInTheDocument();
     });
+  }, 15000);
+
+  it('saves Step 1 progress and restores Step 1 as already completed across a page reload', async () => {
+    const firstMount = render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Register Now/i }));
+
+    fireEvent.change(screen.getByLabelText(/Email Address/i), {
+      target: { value: 'abhay.step1@college.edu.in' },
+    });
+    fireEvent.change(screen.getByLabelText(/Account Password/i), {
+      target: { value: 'StrongPass99' },
+    });
+    fireEvent.change(screen.getByLabelText(/Full Name/i), {
+      target: { value: 'Abhay Rusia' },
+    });
+    fireEvent.change(screen.getByLabelText(/Date of Birth/i), {
+      target: { value: '2005-04-12' },
+    });
+    fireEvent.change(screen.getByLabelText(/Phone Number/i), {
+      target: { value: '+91 9123337710' },
+    });
+    fireEvent.change(screen.getByLabelText(/Current City \/ District/i), {
+      target: { value: 'Durg' },
+    });
+    fireEvent.change(screen.getByLabelText(/Current Studying State/i), {
+      target: { value: 'Chhattisgarh' },
+    });
+    fireEvent.change(screen.getByLabelText(/Permanent \/ Home Domicile State/i), {
+      target: { value: 'Chhattisgarh' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Step 1/i }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Step 1 saved to your account and marked completed/i)
+      ).toBeInTheDocument();
+    });
+
+    // Simulate full browser reload while staying on /onboarding
+    firstMount.unmount();
+    render(<App />);
+
+    await waitFor(() => {
+      const step1Btn = screen.getByRole('button', { name: /Step 1: Account & Personal/i });
+      expect(step1Btn.textContent).toContain('Completed');
+      expect(
+        screen.getByRole('heading', { name: /2\. Academic Background, Income/i })
+      ).toBeInTheDocument();
+    });
+
+    // Clicking back to Step 1 confirms saved fields are restored
+    fireEvent.click(screen.getByRole('button', { name: /Step 1: Account & Personal/i }));
+    expect(screen.getByLabelText(/Full Name/i)).toHaveValue('Abhay Rusia');
+    expect(screen.getByLabelText(/Current City \/ District/i)).toHaveValue('Durg');
+    expect(screen.getByLabelText(/Permanent \/ Home Domicile State/i)).toHaveValue('Chhattisgarh');
   }, 15000);
 });

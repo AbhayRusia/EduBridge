@@ -83,6 +83,7 @@ export interface StudentProfile {
 
   // Core Documents
   documents: Partial<Record<OnboardingDocSlot, OnboardingDocument>>;
+  onboardingCompletedSteps?: Array<1 | 2 | 3>;
 }
 
 export interface GapRequirement {

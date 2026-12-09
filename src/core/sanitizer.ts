@@ -80,3 +80,52 @@ export function validateOnboardingProfile(profile: StudentProfile): {
     errors,
   };
 }
+
+export function validateOnboardingStep(
+  profile: StudentProfile,
+  step: 1 | 2 | 3
+): { valid: boolean; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+
+  if (step === 1) {
+    if (!sanitizeText(profile.fullName, 120)) errors.fullName = 'Full name is required.';
+    if (!profile.dateOfBirth) errors.dateOfBirth = 'Date of birth is required.';
+    if (!isValidEmail(profile.email)) errors.email = 'Valid email address is required.';
+    if (sanitizeText(profile.phone, 24).length < 10) {
+      errors.phone = 'Valid 10+ digit phone number is required.';
+    }
+    if (!sanitizeText(profile.currentCity, 80)) {
+      errors.currentCity = 'Current city/district is required.';
+    }
+    if (!sanitizeText(profile.domicileState, 80)) {
+      errors.domicileState = 'Domicile state is required.';
+    }
+  } else if (step === 2) {
+    if (!sanitizeText(profile.institutionName, 160)) {
+      errors.institutionName = 'Institution name is required.';
+    }
+    if (!sanitizeText(profile.degreeProgram, 80)) {
+      errors.degreeProgram = 'Degree program is required.';
+    }
+    const pct = getNormalizedPercentage(profile);
+    if (pct <= 0 || pct > 100) {
+      errors.scoreValue = 'Enter a valid CGPA (0–10) or Percentage (0–100).';
+    }
+    if (!Number.isFinite(profile.annualFamilyIncomeLPA) || profile.annualFamilyIncomeLPA < 0) {
+      errors.annualFamilyIncomeLPA = 'Enter a valid non-negative annual family income (in LPA).';
+    }
+  } else if (step === 3) {
+    if (!profile.documents.identity) errors.docIdentity = 'Upload or attach an Identity Proof document.';
+    if (!profile.documents.academic) errors.docAcademic = 'Upload or attach an Academic Proof document.';
+    if (!profile.documents.income) errors.docIncome = 'Upload or attach a Family Income Certificate.';
+    if (!profile.documents.domicile) errors.docDomicile = 'Upload or attach a Domicile Certificate.';
+    if (profile.category !== 'General' && !profile.documents.category) {
+      errors.docCategory = `Category Certificate is required for ${profile.category}.`;
+    }
+  }
+
+  return {
+    valid: Object.keys(errors).length === 0,
+    errors,
+  };
+}

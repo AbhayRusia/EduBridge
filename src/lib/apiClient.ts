@@ -176,6 +176,22 @@ export async function logoutStudent(token: string): Promise<void> {
   await postJson('/api/auth/logout', {}, token).catch(() => {});
 }
 
+export async function fetchCurrentSession(token: string): Promise<{
+  student: StudentAccountSession['student'];
+  applications: StudentApplicationRecord[];
+} | null> {
+  const res = await fetch('/api/auth/me', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    return null;
+  }
+  return (await res.json()) as {
+    student: StudentAccountSession['student'];
+    applications: StudentApplicationRecord[];
+  };
+}
+
 export async function saveStudentProfileRemote(
   token: string,
   profile: StudentProfile,
