@@ -37,6 +37,18 @@ import {
   updateStudentProfileData,
   upsertStudentApplications,
 } from './db/studentAuthDb';
+import {
+  ensurePostgresStudentSchema,
+  pgDeleteSessionToken,
+  pgGetStudentBySessionToken,
+  pgListStudentApplications,
+  pgLoginDemoStudentAccount,
+  pgLoginStudentAccount,
+  pgRegisterStudentAccount,
+  pgUpdateStudentApplicationRecord,
+  pgUpdateStudentProfileData,
+  pgUpsertStudentApplications,
+} from './db/postgresStudentDb';
 import type {
   CollectedGapData,
   DashboardApplicationStatus,
@@ -90,12 +102,19 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
   let dbInstance: DatabaseSync | null = options?.db ?? null;
   const getDb = (): DatabaseSync => {
     if (!dbInstance) {
-      dbInstance = openScholarshipDb();
+      dbInstance = process.env.VERCEL
+        ? openScholarshipDb({ dbPath: ':memory:' })
+        : openScholarshipDb();
     }
     return dbInstance;
   };
+  const usePostgresForStudents = Boolean(process.env.VERCEL && process.env.DATABASE_URL);
 
   const requireCatalogAdmin: express.RequestHandler = (req, res, next) => {
+    if (process.env.VERCEL) {
+      res.status(503).json({ error: 'The Vercel scholarship catalog is read-only. Update the source catalog and redeploy to publish changes.' });
+      return;
+    }
     const configuredKey = (options?.catalogAdminKey ?? process.env.CATALOG_ADMIN_KEY)?.trim();
     if (!configuredKey) {
       res.status(503).json({ error: 'Catalog editing is disabled until CATALOG_ADMIN_KEY is configured.' });
@@ -111,7 +130,21 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
     next();
   };
 
-  app.get('/api/health', (_req, res) => {
+  const requirePersistentStudentStore: express.RequestHandler = (_req, res, next) => {
+    if (process.env.VERCEL && !process.env.DATABASE_URL) {
+      res.status(503).json({ error: 'Student accounts are unavailable until a PostgreSQL database is connected in Vercel.' });
+      return;
+    }
+    next();
+  };
+  app.use('/api/auth', requirePersistentStudentStore);
+  app.use('/api/student', requirePersistentStudentStore);
+
+  app.get('/api/health', async (_req, res) => {
+    if (usePostgresForStudents) {
+      try { await ensurePostgresStudentSchema(); }
+      catch { res.status(503).json({ status: 'unavailable', error: 'Student database is unavailable.' }); return; }
+    }
     const db = getDb();
     const countRow = db.prepare('SELECT COUNT(*) AS cnt FROM scholarships').get() as { cnt: number };
     res.json({
@@ -119,6 +152,7 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
       service: 'EduBridge Scholarship Preparation & Guidance Assistant',
       geminiConfigured: isGeminiConfigured(),
       catalogCount: countRow.cnt,
+      studentPersistenceConfigured: !process.env.VERCEL || Boolean(process.env.DATABASE_URL),
     });
   });
 
@@ -295,7 +329,7 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
     return authHeader.slice(7).trim();
   };
 
-  app.post('/api/auth/register', rateLimit(20, 15 * 60 * 1000), (req, res) => {
+  app.post('/api/auth/register', rateLimit(20, 15 * 60 * 1000), async (req, res) => {
     const db = getDb();
     const { email, password, profile, gapData } = (req.body || {}) as {
       email?: string;
@@ -308,10 +342,12 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
       return;
     }
     try {
-      const session = registerStudentAccount(db, { email, password, profile, gapData });
+      const session = usePostgresForStudents
+        ? await pgRegisterStudentAccount({ email, password, profile, gapData })
+        : registerStudentAccount(db, { email, password, profile, gapData });
       res.status(201).json({
         ...session,
-        applications: listStudentApplications(db, session.student.id),
+        applications: usePostgresForStudents ? await pgListStudentApplications(session.student.id) : listStudentApplications(db, session.student.id),
       });
     } catch (err) {
       res.status(400).json({
@@ -320,7 +356,7 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
     }
   });
 
-  app.post('/api/auth/login', rateLimit(20, 15 * 60 * 1000), (req, res) => {
+  app.post('/api/auth/login', rateLimit(20, 15 * 60 * 1000), async (req, res) => {
     const db = getDb();
     const { email, password } = (req.body || {}) as { email?: string; password?: string };
     if (!email || !password) {
@@ -328,10 +364,10 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
       return;
     }
     try {
-      const session = loginStudentAccount(db, email, password);
+      const session = usePostgresForStudents ? await pgLoginStudentAccount(email, password) : loginStudentAccount(db, email, password);
       res.json({
         ...session,
-        applications: listStudentApplications(db, session.student.id),
+        applications: usePostgresForStudents ? await pgListStudentApplications(session.student.id) : listStudentApplications(db, session.student.id),
       });
     } catch (err) {
       res.status(401).json({
@@ -340,14 +376,14 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
     }
   });
 
-  app.post('/api/auth/demo-login', rateLimit(20, 15 * 60 * 1000), (req, res) => {
+  app.post('/api/auth/demo-login', rateLimit(20, 15 * 60 * 1000), async (req, res) => {
     const db = getDb();
     const presetId = typeof req.body?.presetId === 'string' ? req.body.presetId : undefined;
     try {
-      const session = loginDemoStudentAccount(db, presetId);
+      const session = usePostgresForStudents ? await pgLoginDemoStudentAccount(presetId) : loginDemoStudentAccount(db, presetId);
       res.json({
         ...session,
-        applications: listStudentApplications(db, session.student.id),
+        applications: usePostgresForStudents ? await pgListStudentApplications(session.student.id) : listStudentApplications(db, session.student.id),
       });
     } catch (err) {
       res.status(400).json({
@@ -356,32 +392,33 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
     }
   });
 
-  app.post('/api/auth/logout', (req, res) => {
+  app.post('/api/auth/logout', async (req, res) => {
     const token = extractBearer(req.headers.authorization);
     if (token) {
-      deleteSessionToken(getDb(), token);
+      if (usePostgresForStudents) await pgDeleteSessionToken(token);
+      else deleteSessionToken(getDb(), token);
     }
     res.json({ ok: true });
   });
 
-  app.get('/api/auth/me', (req, res) => {
+  app.get('/api/auth/me', async (req, res) => {
     const db = getDb();
     const token = extractBearer(req.headers.authorization);
-    const student = getStudentBySessionToken(db, token);
+    const student = usePostgresForStudents ? await pgGetStudentBySessionToken(token) : getStudentBySessionToken(db, token);
     if (!student) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
     res.json({
       student,
-      applications: listStudentApplications(db, student.id),
+      applications: usePostgresForStudents ? await pgListStudentApplications(student.id) : listStudentApplications(db, student.id),
     });
   });
 
-  app.put('/api/student/profile', (req, res) => {
+  app.put('/api/student/profile', async (req, res) => {
     const db = getDb();
     const token = extractBearer(req.headers.authorization);
-    const student = getStudentBySessionToken(db, token);
+    const student = usePostgresForStudents ? await pgGetStudentBySessionToken(token) : getStudentBySessionToken(db, token);
     if (!student) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
@@ -394,25 +431,25 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
       res.status(400).json({ error: 'profile is required.' });
       return;
     }
-    const updated = updateStudentProfileData(db, student.id, profile, gapData);
+    const updated = usePostgresForStudents ? await pgUpdateStudentProfileData(student.id, profile, gapData) : updateStudentProfileData(db, student.id, profile, gapData);
     res.json({ student: updated });
   });
 
-  app.get('/api/student/applications', (req, res) => {
+  app.get('/api/student/applications', async (req, res) => {
     const db = getDb();
     const token = extractBearer(req.headers.authorization);
-    const student = getStudentBySessionToken(db, token);
+    const student = usePostgresForStudents ? await pgGetStudentBySessionToken(token) : getStudentBySessionToken(db, token);
     if (!student) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
-    res.json({ applications: listStudentApplications(db, student.id) });
+    res.json({ applications: usePostgresForStudents ? await pgListStudentApplications(student.id) : listStudentApplications(db, student.id) });
   });
 
-  app.post('/api/student/applications', (req, res) => {
+  app.post('/api/student/applications', async (req, res) => {
     const db = getDb();
     const token = extractBearer(req.headers.authorization);
-    const student = getStudentBySessionToken(db, token);
+    const student = usePostgresForStudents ? await pgGetStudentBySessionToken(token) : getStudentBySessionToken(db, token);
     if (!student) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
@@ -440,7 +477,7 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
       return;
     }
     try {
-      const saved = upsertStudentApplications(db, student.id, apps);
+      const saved = usePostgresForStudents ? await pgUpsertStudentApplications(student.id, apps) : upsertStudentApplications(db, student.id, apps);
       res.status(201).json({ applications: saved });
     } catch (err) {
       res.status(400).json({
@@ -449,16 +486,16 @@ export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: strin
     }
   });
 
-  app.patch('/api/student/applications/:id', (req, res) => {
+  app.patch('/api/student/applications/:id', async (req, res) => {
     const db = getDb();
     const token = extractBearer(req.headers.authorization);
-    const student = getStudentBySessionToken(db, token);
+    const student = usePostgresForStudents ? await pgGetStudentBySessionToken(token) : getStudentBySessionToken(db, token);
     if (!student) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
     try {
-      const updated = updateStudentApplicationRecord(db, student.id, req.params.id, req.body || {});
+      const updated = usePostgresForStudents ? await pgUpdateStudentApplicationRecord(student.id, req.params.id, req.body || {}) : updateStudentApplicationRecord(db, student.id, req.params.id, req.body || {});
       res.json({ application: updated });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Application not found.';
