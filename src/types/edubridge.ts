@@ -383,3 +383,51 @@ export interface AgentLogEntry {
   detail: string;
   toolName?: string;
 }
+
+export type AppRoutePath =
+  | '/'
+  | '/onboarding'
+  | '/recommendations'
+  | '/gaps'
+  | '/dashboard'
+  | '/catalog';
+
+export type DashboardApplicationStatus =
+  | 'Under Process'
+  | 'Interview Scheduled'
+  | 'Awarded'
+  | 'Rejected';
+
+export interface StudentApplicationRecord {
+  id: string;
+  scholarshipId: string;
+  scholarshipName: string;
+  provider: string;
+  awardAmountINR: number;
+  awardLabel: string;
+  trackingId: string;
+  status: DashboardApplicationStatus;
+  pipelineStage: ApplicationProgressStage | 'Rejected';
+  activeRoundNumber: number;
+  interviewWindowLabel: string;
+  nextRenewalDate: string | null;
+  mappedPayload: Record<string, string>;
+  attachedDocs: Array<{ label: string; fileName: string; source: string }>;
+  agentLogs: Array<{ timestamp: string; title: string; detail: string }>;
+  renewal: RenewalRecord | null;
+  submittedAt: string;
+  updatedAt: string;
+}
+
+export interface StudentAccountSession {
+  token: string;
+  student: {
+    id: string;
+    email: string;
+    fullName: string;
+    isDemo: boolean;
+    profile: StudentProfile;
+    gapData: CollectedGapData;
+  };
+}
+

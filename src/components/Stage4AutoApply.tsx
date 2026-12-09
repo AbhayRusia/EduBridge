@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Bot,
   CheckCircle2,
@@ -10,7 +11,6 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Terminal,
 } from 'lucide-react';
 import type { PreparedApplication } from '../types/edubridge';
 
@@ -21,7 +21,8 @@ interface Stage4AutoApplyProps {
   onToggleDeclaration: (scholarshipId: string, accepted: boolean) => void;
   onApproveAndSubmitOne: (scholarshipId: string) => Promise<void>;
   onApproveAndSubmitAll: () => Promise<void>;
-  onProceedToInterviews: () => void;
+  onBackToGaps: () => void;
+  onProceedToDashboard: () => void;
 }
 
 export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
@@ -31,7 +32,8 @@ export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
   onToggleDeclaration,
   onApproveAndSubmitOne,
   onApproveAndSubmitAll,
-  onProceedToInterviews,
+  onBackToGaps,
+  onProceedToDashboard,
 }) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -44,51 +46,67 @@ export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
     .every((a) => a.declarationAccepted);
 
   return (
-    <div className="space-y-5">
-      {/* Header & Sandboxed Portal Control */}
-      <section className="rounded-2xl border border-indigo-500/40 bg-gradient-to-br from-indigo-950/70 via-slate-900 to-slate-900 p-5">
+    <div className="space-y-6">
+      {/* Header & Execution Controls */}
+      <section className="rounded-xl border border-slate-200 bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-semibold text-indigo-300">
-              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-              Stage 4 · Sandboxed Multi-Portal Execution &amp; Approval Gate
-            </span>
-            <h2 className="mt-2 text-xl font-bold text-white">
-              Autonomous Form-Filling, Error Recovery &amp; Human Review
-            </h2>
-            <p className="mt-1 max-w-2xl text-sm text-slate-300">
-              EduBridge maps your data into each sandboxed portal schema, catches and fixes validation errors (such as CGPA-to-percentage conversion or lowercase IFSC), and pauses at the{' '}
-              <strong className="text-rose-300">Review &amp; Approve Checkpoint</strong> before final submission.
+          <div className="max-w-2xl">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#1D4ED8]">
+              Page 4 · Autonomous Multi-Application Agent
+            </p>
+            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#0F2744]">
+              Autonomous Mapping, Error Recovery &amp; Final Approval Gate
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              EduBridge maps your profile into each portal schema, detects and auto-fixes formatting errors (CGPA-to-percentage conversion, IFSC normalization), and pauses at the student approval checkpoint before submission.
             </p>
           </div>
 
-          <button
-            type="button"
-            disabled={isExecuting}
-            onClick={onRunAutonomousPrepare}
-            className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 disabled:opacity-50"
-          >
-            <Bot className="h-4 w-4" aria-hidden="true" />
-            {isExecuting
-              ? 'Agent Preparing Portals…'
-              : preparedApps.length > 0
-                ? 'Re-Run Portal Preparation'
-                : 'Run Autonomous Auto-Apply Agent'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onBackToGaps}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Edit Gap Fields
+            </button>
+            <button
+              type="button"
+              disabled={isExecuting}
+              onClick={onRunAutonomousPrepare}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50"
+            >
+              <Bot className="h-4 w-4" aria-hidden="true" />
+              {isExecuting
+                ? 'Agent Preparing Portals…'
+                : preparedApps.length > 0
+                  ? 'Re-Run Portal Preparation'
+                  : 'Run Autonomous Auto-Apply Agent'}
+            </button>
+          </div>
         </div>
 
-        {/* Status Pills */}
         {preparedApps.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-3 text-xs">
-            <span className="rounded-lg border border-slate-700 bg-slate-950/80 px-3 py-1.5 text-slate-200">
-              Prepared: <strong>{preparedApps.length}</strong>
-            </span>
-            <span className="rounded-lg border border-rose-500/30 bg-rose-950/30 px-3 py-1.5 text-rose-200">
-              Awaiting Student Approval: <strong>{awaitingCount}</strong>
-            </span>
-            <span className="rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-1.5 text-emerald-200">
-              Submitted to Sandbox: <strong>{submittedCount}</strong>
-            </span>
+          <div className="mt-5 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <div className="text-xs text-slate-500">Prepared Portals</div>
+              <div className="mt-0.5 font-mono text-xl font-bold text-[#0F2744] tabular-nums">
+                {preparedApps.length}
+              </div>
+            </div>
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <div className="text-xs text-amber-800">Awaiting Student Approval</div>
+              <div className="mt-0.5 font-mono text-xl font-bold text-amber-900 tabular-nums">
+                {awaitingCount}
+              </div>
+            </div>
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+              <div className="text-xs text-emerald-800">Submitted &amp; Saved</div>
+              <div className="mt-0.5 font-mono text-xl font-bold text-emerald-900 tabular-nums">
+                {submittedCount}
+              </div>
+            </div>
           </div>
         )}
       </section>
@@ -97,19 +115,19 @@ export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
       {awaitingCount > 0 && (
         <section
           aria-label="Human Approval Gate Controls"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/40 bg-rose-950/25 p-4"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4"
         >
-          <div className="flex items-center gap-2.5 text-xs text-rose-200">
-            <Lock className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 text-xs text-amber-950">
+            <Lock className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
             <span>
-              <strong>Human Approval Gate Active:</strong> Check each declaration box below after inspecting mapped fields, then approve submission.
+              <strong>Human Approval Gate Active:</strong> Review the mapped payloads and check each declaration box below, then approve submission.
             </span>
           </div>
           <button
             type="button"
             disabled={!allAwaitingHaveDeclaration || isExecuting}
             onClick={onApproveAndSubmitAll}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-40"
           >
             <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             Approve &amp; Submit All Reviewed ({awaitingCount})
@@ -117,12 +135,12 @@ export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
         </section>
       )}
 
-      {/* Prepared Application Cards inside Sandboxed Portal */}
+      {/* Prepared Application Cards */}
       {preparedApps.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-700 bg-slate-900/50 p-10 text-center">
-          <Bot className="mx-auto h-8 w-8 text-indigo-400" aria-hidden="true" />
-          <p className="mt-2 text-sm font-medium text-slate-200">
-            Click &ldquo;Run Autonomous Auto-Apply Agent&rdquo; to map fields, run sandboxed portal validation, and prepare your applications for review.
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+          <Bot className="mx-auto h-8 w-8 text-[#1D4ED8]" aria-hidden="true" />
+          <p className="mt-2 text-sm font-medium text-slate-700">
+            Click &ldquo;Run Autonomous Auto-Apply Agent&rdquo; to map fields, run sandboxed validation, and inspect each application payload.
           </p>
         </div>
       ) : (
@@ -134,38 +152,38 @@ export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
             return (
               <article
                 key={app.scholarshipId}
-                className={`rounded-2xl border p-5 transition ${
+                className={`rounded-xl border p-5 transition ${
                   isSubmitted
-                    ? 'border-emerald-500/50 bg-emerald-950/20'
+                    ? 'border-emerald-200 bg-emerald-50/40'
                     : app.status === 'blocked'
-                      ? 'border-rose-500/50 bg-rose-950/20'
-                      : 'border-slate-800 bg-slate-900/80'
+                      ? 'border-rose-200 bg-rose-50/40'
+                      : 'border-slate-200 bg-white'
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-bold text-white">
+                      <h2 className="text-base font-bold text-[#0F2744]">
                         {app.scholarshipName}
-                      </h3>
+                      </h2>
                       {isSubmitted ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                           <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                           Submitted
                         </span>
                       ) : app.status === 'awaiting_approval' ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">
+                        <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                           <ShieldAlert className="h-3 w-3" aria-hidden="true" />
                           Awaiting Your Approval
                         </span>
                       ) : (
-                        <span className="rounded-full bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-rose-300">
-                          Blocked — Fix Bank Details in Stage 3
+                        <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+                          Blocked — Fix Bank Details
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 font-mono text-[11px] text-sky-300">
-                      Portal Endpoint: {app.portalUrl} · {app.awardLabel}
+                    <p className="mt-1 font-mono text-xs text-slate-600">
+                      {app.portalUrl} · {app.awardLabel}
                     </p>
                   </div>
 
@@ -174,73 +192,71 @@ export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
                     onClick={() =>
                       setExpandedId(isExpanded ? null : app.scholarshipId)
                     }
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-indigo-400"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                   >
                     {isExpanded ? (
                       <>
-                        Hide Portal Payload <ChevronUp className="h-3.5 w-3.5" />
+                        Hide Payload <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                       </>
                     ) : (
                       <>
-                        Inspect Sandboxed Payload <ChevronDown className="h-3.5 w-3.5" />
+                        Inspect Mapped Payload <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                       </>
                     )}
                   </button>
                 </div>
 
-                {/* Autonomous Validation Recoveries */}
                 {app.autonomousRecoveries.length > 0 && (
-                  <div className="mt-3 rounded-xl border border-amber-500/35 bg-amber-950/25 p-3">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+                  <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                       Autonomous Validation Recoveries ({app.autonomousRecoveries.length})
                     </div>
-                    <ul className="mt-2 space-y-1.5 text-xs text-slate-200">
+                    <ul className="mt-2 space-y-1.5 text-xs text-slate-800">
                       {app.autonomousRecoveries.map((rec) => (
                         <li key={rec.issueCode} className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] text-amber-200">
+                          <span className="rounded border border-amber-300 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-900">
                             {rec.issueCode}
                           </span>
-                          <span className="line-through text-rose-300">{rec.beforeValue}</span>
+                          <span className="line-through text-rose-700">{rec.beforeValue}</span>
                           <span aria-hidden="true">→</span>
-                          <span className="font-semibold text-emerald-300">
+                          <span className="font-semibold text-emerald-800">
                             {rec.afterValue}
                           </span>
-                          <span className="text-slate-400">— {rec.resolutionNote}</span>
+                          <span className="text-slate-600">— {rec.resolutionNote}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
                 )}
 
-                {/* Collapsible Sandboxed Portal Inspector */}
                 {isExpanded && (
-                  <div className="mt-3 grid gap-3 rounded-xl border border-slate-800 bg-slate-950/90 p-3.5 text-xs md:grid-cols-2">
+                  <div className="mt-3 grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs md:grid-cols-2">
                     <div>
-                      <h4 className="mb-2 font-semibold uppercase tracking-wider text-slate-400">
+                      <h3 className="mb-2 font-bold uppercase tracking-wider text-slate-600">
                         Mapped Portal Fields
-                      </h4>
+                      </h3>
                       <dl className="space-y-1.5">
                         {Object.entries(app.mappedPayload).map(([k, v]) => (
-                          <div key={k} className="border-b border-slate-800/70 pb-1">
-                            <dt className="font-mono text-[10px] text-sky-300">{k}</dt>
-                            <dd className="mt-0.5 break-words text-slate-200">{v}</dd>
+                          <div key={k} className="border-b border-slate-200 pb-1">
+                            <dt className="font-mono text-[10px] font-semibold text-[#1D4ED8]">{k}</dt>
+                            <dd className="mt-0.5 break-words text-slate-800">{v}</dd>
                           </div>
                         ))}
                       </dl>
                     </div>
                     <div>
-                      <h4 className="mb-2 font-semibold uppercase tracking-wider text-slate-400">
+                      <h3 className="mb-2 font-bold uppercase tracking-wider text-slate-600">
                         Attached Verified Documents ({app.attachedDocs.length})
-                      </h4>
+                      </h3>
                       <ul className="space-y-1.5">
                         {app.attachedDocs.map((d) => (
                           <li
                             key={`${d.label}-${d.fileName}`}
-                            className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5"
+                            className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-2.5 py-1.5"
                           >
-                            <span className="text-slate-200">{d.label}</span>
-                            <span className="font-mono text-[10px] text-emerald-300">
+                            <span className="font-medium text-slate-800">{d.label}</span>
+                            <span className="font-mono text-[11px] text-emerald-700">
                               {d.fileName}
                             </span>
                           </li>
@@ -250,29 +266,28 @@ export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
                   </div>
                 )}
 
-                {/* Approval Gate or Receipt */}
                 {isSubmitted ? (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-4 py-3 text-xs">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs">
                     <div>
-                      <span className="font-semibold text-emerald-300">
-                        Portal Confirmation Tracking ID:
+                      <span className="font-semibold text-emerald-900">
+                        Confirmation Tracking ID:
                       </span>{' '}
-                      <span className="font-mono font-bold text-white">{app.trackingId}</span>
+                      <span className="font-mono font-bold text-[#0F2744]">{app.trackingId}</span>
                     </div>
-                    <div className="font-mono text-[11px] text-slate-300">
+                    <div className="font-mono text-[11px] text-slate-600">
                       Receipt: {app.portalReceiptHash}
                     </div>
                   </div>
                 ) : (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 pt-3">
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
                       <input
                         type="checkbox"
                         checked={app.declarationAccepted}
                         onChange={(e) =>
                           onToggleDeclaration(app.scholarshipId, e.target.checked)
                         }
-                        className="h-4 w-4 rounded border-slate-600 text-indigo-500"
+                        className="h-4 w-4 rounded border-slate-300 text-[#1D4ED8]"
                       />
                       I have reviewed the mapped fields &amp; essays and authorize final submission.
                     </label>
@@ -284,7 +299,7 @@ export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
                         isExecuting
                       }
                       onClick={() => onApproveAndSubmitOne(app.scholarshipId)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-40"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-40"
                     >
                       <Send className="h-3.5 w-3.5" aria-hidden="true" />
                       Approve &amp; Submit
@@ -297,20 +312,20 @@ export const Stage4AutoApply: React.FC<Stage4AutoApplyProps> = ({
         </div>
       )}
 
-      {/* Proceed to Stage 5 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-        <p className="text-xs text-slate-300">
+      {/* Proceed to Dashboard */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+        <p className="text-xs text-slate-600">
           {submittedCount > 0
-            ? `${submittedCount} application(s) submitted! Track interview rounds and launch your tailored Prep Co-Pilot.`
-            : 'Approve and submit at least one application to activate Stage 5 interview alerts.'}
+            ? `${submittedCount} application(s) submitted and synced to your Student Dashboard.`
+            : 'Approve and submit at least one application to track interviews and renewals in My Dashboard.'}
         </p>
         <button
           type="button"
           disabled={submittedCount === 0}
-          onClick={onProceedToInterviews}
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 disabled:opacity-50"
+          onClick={onProceedToDashboard}
+          className="inline-flex items-center gap-2 rounded-lg bg-[#0F2744] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#173761] disabled:opacity-50"
         >
-          Open Multi-Round Interview Prep Hub
+          Open My Student Dashboard
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>

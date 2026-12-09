@@ -1,27 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Bot,
-  CalendarClock,
-  CheckCircle2,
-  ClipboardCheck,
-  Database,
-  FileSearch,
-  Layers,
-  Mic,
-  RotateCcw,
-  Sparkles,
-  UserCheck,
-} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Activity, LogIn, LogOut } from 'lucide-react';
 import type {
   AgentLogEntry,
   AgentLogType,
-  ApplicationTrackRecord,
+  AppRoutePath,
   BatchSelectionResult,
   CollectedGapData,
+  DashboardApplicationStatus,
   GapRequirement,
   PreparedApplication,
   RenewalRecord,
   Scholarship,
+  StudentAccountSession,
+  StudentApplicationRecord,
   StudentProfile,
   WorkflowStage,
 } from './types/edubridge';
@@ -29,46 +20,60 @@ import { EMPTY_PROFILE, SAMPLE_PROFILES } from './data/sampleProfiles';
 import { createInitialGapData } from './core/gapEngine';
 import { createInitialRenewalRecord, evaluateRenewalRecord } from './core/renewalEngine';
 import {
+  demoLoginStudent,
   draftSopAnswer,
   fetchHealthStatus,
   fetchScholarshipsCatalog,
+  loginStudent,
+  logoutStudent,
+  patchStudentApplication,
+  persistStudentApplications,
   prepareSandboxApplication,
+  registerStudent,
   runMatchingAgent,
+  saveStudentProfileRemote,
   submitSandboxApplication,
 } from './lib/apiClient';
 import { AgentActivityLog } from './components/AgentActivityLog';
+import { OfficialCatalogPanel } from './components/OfficialCatalogPanel';
+import { Page1LandingDirectory } from './components/Page1LandingDirectory';
 import { Stage1Onboarding } from './components/Stage1Onboarding';
 import { Stage2Matching } from './components/Stage2Matching';
 import { Stage3GapCollector } from './components/Stage3GapCollector';
 import { Stage4AutoApply } from './components/Stage4AutoApply';
-import { Stage5InterviewHub } from './components/Stage5InterviewHub';
-import { Stage6RenewalTracker } from './components/Stage6RenewalTracker';
-import { OfficialCatalogPanel } from './components/OfficialCatalogPanel';
+import { Page5StudentDashboard } from './components/Page5StudentDashboard';
 
-const WORKFLOW_STEPS: Array<{
-  stage: WorkflowStage;
-  shortTitle: string;
-  Icon: React.ComponentType<{ className?: string }>;
-}> = [
-  { stage: 1, shortTitle: '1. Single Profile', Icon: UserCheck },
-  { stage: 2, shortTitle: '2. Auto-Match', Icon: Layers },
-  { stage: 3, shortTitle: '3. Gap Collector', Icon: FileSearch },
-  { stage: 4, shortTitle: '4. Auto-Apply Gate', Icon: ClipboardCheck },
-  { stage: 5, shortTitle: '5. Interview Hub', Icon: Mic },
-  { stage: 6, shortTitle: '6. Renewal', Icon: CalendarClock },
+const VALID_ROUTES: AppRoutePath[] = [
+  '/',
+  '/onboarding',
+  '/recommendations',
+  '/gaps',
+  '/dashboard',
+  '/catalog',
 ];
 
+function normalizeRoute(pathname: string): AppRoutePath {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return VALID_ROUTES.includes(clean as AppRoutePath) ? (clean as AppRoutePath) : '/';
+}
+
 export function App() {
-  const [stage, setStage] = useState<WorkflowStage>(1);
-  const [profile, setProfile] = useState<StudentProfile>(SAMPLE_PROFILES[0].profile);
+  const [route, setRoute] = useState<AppRoutePath>(() =>
+    typeof window !== 'undefined' ? normalizeRoute(window.location.pathname) : '/'
+  );
+  const [gapsStep, setGapsStep] = useState<'collect' | 'execute'>('collect');
+  const [showLogDrawer, setShowLogDrawer] = useState(false);
+
+  const [session, setSession] = useState<StudentAccountSession | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [profile, setProfile] = useState<StudentProfile>(EMPTY_PROFILE);
+  const [gapData, setGapData] = useState<CollectedGapData>(() => createInitialGapData());
+  const [applications, setApplications] = useState<StudentApplicationRecord[]>([]);
+
+  const [scholarships, setScholarships] = useState<Scholarship[]>([]);
   const [batchResult, setBatchResult] = useState<BatchSelectionResult | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [gapData, setGapData] = useState<CollectedGapData>(() =>
-    createInitialGapData(SAMPLE_PROFILES[0].profile)
-  );
   const [preparedApps, setPreparedApps] = useState<PreparedApplication[]>([]);
-  const [trackRecords, setTrackRecords] = useState<ApplicationTrackRecord[]>([]);
-  const [renewals, setRenewals] = useState<RenewalRecord[]>([]);
 
   const [logs, setLogs] = useState<AgentLogEntry[]>([]);
   const [isRunningAgent, setIsRunningAgent] = useState(false);
@@ -77,12 +82,34 @@ export function App() {
     total: number;
     label: string;
   } | null>(null);
-  const [geminiConfigured, setGeminiConfigured] = useState(false);
-  const [showOfficialCatalog, setShowOfficialCatalog] = useState(false);
-  const [scholarships, setScholarships] = useState<Scholarship[]>([]);
+
+  const navigate = (nextRoute: AppRoutePath) => {
+    setRoute(nextRoute);
+    setAuthError(null);
+    if (typeof window !== 'undefined' && window.location.pathname !== nextRoute) {
+      window.history.pushState({}, '', nextRoute);
+      window.scrollTo?.({ top: 0, behavior: 'smooth' });
+    }
+  };
 
   useEffect(() => {
-    fetchHealthStatus().then((h) => setGeminiConfigured(h.geminiConfigured));
+    const handlePop = () => {
+      setRoute(normalizeRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePop);
+    return () => window.removeEventListener('popstate', handlePop);
+  }, []);
+
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowLogDrawer(false);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
+
+  useEffect(() => {
+    void fetchHealthStatus();
     fetchScholarshipsCatalog()
       .then((list) => setScholarships(list))
       .catch(() => {});
@@ -111,51 +138,17 @@ export function App() {
     setLogs((prev) => [entry, ...prev].slice(0, 80));
   };
 
-  const handleLoadSample = (presetId: string) => {
-    const found = SAMPLE_PROFILES.find((p) => p.id === presetId);
-    if (!found) return;
-    setProfile(found.profile);
-    setGapData(createInitialGapData(found.profile));
-    setBatchResult(null);
-    setSelectedIds([]);
-    setPreparedApps([]);
-    setTrackRecords([]);
-    setRenewals([]);
-    setStage(1);
-    appendLog(
-      1,
-      'plan',
-      `Loaded Sample Profile: ${found.profile.fullName}`,
-      `${found.tagline}. Core vault pre-verified with 5 documents.`,
-      'load_student_profile'
-    );
-  };
-
-  const handleResetAll = () => {
-    setProfile(EMPTY_PROFILE);
-    setGapData(createInitialGapData());
-    setBatchResult(null);
-    setSelectedIds([]);
-    setPreparedApps([]);
-    setTrackRecords([]);
-    setRenewals([]);
-    setLogs([]);
-    setBatchProgress(null);
-    setStage(1);
-  };
-
-  const handleRunMatching = async () => {
+  const runMatchingForProfile = async (targetProfile: StudentProfile) => {
     setIsRunningAgent(true);
     appendLog(
       2,
       'plan',
       'Querying SQLite Official Catalog & Portfolio Optimization',
-      `Evaluating verified open scholarships in SQLite against ${profile.fullName}'s Stage 1 profile (${profile.scoreValue} ${profile.scoreType}, ${profile.category}, ₹${profile.annualFamilyIncomeLPA} LPA).`,
+      `Evaluating verified open scholarships against ${targetProfile.fullName}'s profile (${targetProfile.scoreValue} ${targetProfile.scoreType}, ${targetProfile.category}, ₹${targetProfile.annualFamilyIncomeLPA} LPA).`,
       'analyze_profile'
     );
-
     try {
-      const result = await runMatchingAgent(profile);
+      const result = await runMatchingAgent(targetProfile);
       setBatchResult(result);
       setSelectedIds(result.recommendedIds);
       setPreparedApps([]);
@@ -170,14 +163,151 @@ export function App() {
       appendLog(
         2,
         'tool_call',
-        `Evaluated ${result.matches.length} Verified Scholarships from SQLite`,
+        `Evaluated ${result.matches.length} Verified Scholarships`,
         result.agentStrategySummary,
         'select_optimal_batch'
       );
-      setStage(2);
+      return result;
     } finally {
       setIsRunningAgent(false);
     }
+  };
+
+  const handleLoadSample = (presetId: string) => {
+    const found = SAMPLE_PROFILES.find((p) => p.id === presetId);
+    if (!found) return;
+    setProfile(found.profile);
+    setGapData(createInitialGapData(found.profile));
+    setBatchResult(null);
+    setSelectedIds([]);
+    setPreparedApps([]);
+    appendLog(
+      1,
+      'plan',
+      `Auto-Filled Onboarding Profile: ${found.profile.fullName}`,
+      `${found.tagline}. Core document vault populated with 5 verified sample proofs.`,
+      'load_student_profile'
+    );
+  };
+
+  const handleDemoQuickLogin = async (presetId: string) => {
+    setIsRunningAgent(true);
+    setAuthError(null);
+    try {
+      const res = await demoLoginStudent(presetId);
+      setSession({ token: res.token, student: res.student });
+      setProfile(res.student.profile);
+      setGapData(res.student.gapData);
+      setApplications(res.applications);
+      setBatchResult(null);
+      setSelectedIds([]);
+      setPreparedApps([]);
+      appendLog(
+        1,
+        'success',
+        `Demo Quick-Login: ${res.student.fullName}`,
+        `Loaded SQLite demo account with ${res.applications.length} persistent application(s) across Under Process, Interview Scheduled, Awarded, and Rejected states.`,
+        'demo_login'
+      );
+      navigate('/dashboard');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Demo login failed.');
+    } finally {
+      setIsRunningAgent(false);
+    }
+  };
+
+  const handleLoginStudent = async (email: string, password: string) => {
+    setIsRunningAgent(true);
+    setAuthError(null);
+    try {
+      const res = await loginStudent(email, password);
+      setSession({ token: res.token, student: res.student });
+      setProfile(res.student.profile);
+      setGapData(res.student.gapData);
+      setApplications(res.applications);
+      setBatchResult(null);
+      setSelectedIds([]);
+      setPreparedApps([]);
+      appendLog(
+        1,
+        'success',
+        `Signed In: ${res.student.fullName}`,
+        `Restored profile vault and ${res.applications.length} saved application(s) from SQLite.`,
+        'login_student'
+      );
+      navigate('/dashboard');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Invalid email or password.');
+    } finally {
+      setIsRunningAgent(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    const token = session?.token;
+    setSession(null);
+    setProfile(EMPTY_PROFILE);
+    setGapData(createInitialGapData());
+    setApplications([]);
+    setBatchResult(null);
+    setSelectedIds([]);
+    setPreparedApps([]);
+    if (token) {
+      await logoutStudent(token);
+    }
+    navigate('/');
+  };
+
+  const handleRegisterAndMatch = async (password?: string) => {
+    setIsRunningAgent(true);
+    setAuthError(null);
+    try {
+      let activeProfile = profile;
+      if (session) {
+        await saveStudentProfileRemote(session.token, profile, gapData);
+        setSession({
+          ...session,
+          student: {
+            ...session.student,
+            fullName: profile.fullName,
+            profile,
+            gapData,
+          },
+        });
+      } else {
+        const res = await registerStudent({
+          email: profile.email,
+          password: password || '',
+          profile,
+          gapData,
+        });
+        setSession({ token: res.token, student: res.student });
+        setApplications(res.applications);
+        activeProfile = res.student.profile;
+        appendLog(
+          1,
+          'success',
+          `Created Student Account: ${res.student.fullName}`,
+          'Stored verified profile and 5 core documents in SQLite.',
+          'register_student'
+        );
+      }
+
+      await runMatchingForProfile(activeProfile);
+      navigate('/recommendations');
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to save registration.');
+    } finally {
+      setIsRunningAgent(false);
+    }
+  };
+
+  const handleOpenRecommendations = async () => {
+    if (!batchResult && profile.fullName) {
+      await runMatchingForProfile(profile);
+    }
+    navigate('/recommendations');
   };
 
   const handleToggleSelectScholarship = (id: string) => {
@@ -188,8 +318,8 @@ export function App() {
       appendLog(
         2,
         'adaptation',
-        `Agent Adapted Batch Selection (${next.length} Active)`,
-        `${exists ? 'Removed' : 'Added'} "${sch?.name || id}" per student preference. Recalculating Stage 3 gap delta.`,
+        `Updated Batch Selection (${next.length} Active)`,
+        `${exists ? 'Removed' : 'Added'} "${sch?.name || id}" for gap deduplication.`,
         'recompute_batch_delta'
       );
       return next;
@@ -201,11 +331,12 @@ export function App() {
     appendLog(
       3,
       'tool_call',
-      `Deduplicating Requirements Across ${selected.length} Scholarships`,
-      'Reusing Stage 1 Personal, Academic & 5 Core Docs. Surfacing only shared DBT banking, fees, extra docs, and tailored SOP prompts.',
+      `Deduplicated Requirements Across ${selected.length} Scholarships`,
+      'Reusing onboarding profile and 5 core documents. Prompting only for missing banking, fees, extra docs, and SOPs.',
       'analyze_scholarship_gaps'
     );
-    setStage(3);
+    setGapsStep('collect');
+    navigate('/gaps');
   };
 
   const handleDraftEssayWithAI = async (scholarship: Scholarship, req: GapRequirement) => {
@@ -214,7 +345,7 @@ export function App() {
       3,
       'tool_call',
       `Drafting Grounded SOP for ${scholarship.name}`,
-      `Synthesizing "${req.label}" grounded in ${profile.fullName}'s ${profile.branchStream} profile.`,
+      `Synthesizing "${req.label}" grounded in ${profile.fullName}'s ${profile.branchStream} background.`,
       'draft_sop_with_gemini'
     );
     const drafted = await draftSopAnswer(profile, scholarship, req);
@@ -260,21 +391,21 @@ export function App() {
     setBatchProgress({
       completed: 0,
       total: selected.length,
-      label: 'Preparing Sandboxed Portal Applications',
+      label: 'Preparing Autonomous Applications',
     });
 
     appendLog(
       4,
       'plan',
       `Starting Autonomous Batch Preparation (${selected.length} Portals)`,
-      'Mapping Stage 1 + Stage 3 data, attaching documents, and running Sandboxed Portal pre-flight validators.',
+      'Mapping onboarding + gap data, attaching documents, and running portal pre-flight validators.',
       'plan_portal_batch'
     );
 
     const results: PreparedApplication[] = [];
     for (let i = 0; i < selected.length; i++) {
       const sch = selected[i];
-      await new Promise((r) => setTimeout(r, 220));
+      await new Promise((r) => setTimeout(r, 150));
       const prepared = await prepareSandboxApplication(profile, sch, gapData);
       results.push(prepared);
 
@@ -299,7 +430,7 @@ export function App() {
       setBatchProgress({
         completed: i + 1,
         total: selected.length,
-        label: 'Preparing Sandboxed Portal Applications',
+        label: 'Preparing Autonomous Applications',
       });
     }
 
@@ -307,8 +438,8 @@ export function App() {
     appendLog(
       4,
       'approval_gate',
-      `Paused at Human Approval Gate (${results.length} Ready)`,
-      'Student must verify declarations and explicitly approve final submission for each application.',
+      `Paused at Student Approval Gate (${results.length} Ready)`,
+      'Student must inspect mapped payloads, check declarations, and authorize final submission.',
       'request_human_approval'
     );
     setIsRunningAgent(false);
@@ -324,30 +455,65 @@ export function App() {
     );
   };
 
-  const registerSubmittedTracking = (submitted: PreparedApplication) => {
-    const sch = scholarships.find((s) => s.id === submitted.scholarshipId);
-    if (!sch) return;
-    const hasInterviews = sch.interviewRounds.length > 0;
-    const initialStage = hasInterviews ? 'Round 1 Interview' : 'Submitted';
-    setTrackRecords((prev) => {
-      const filtered = prev.filter((r) => r.scholarshipId !== sch.id);
-      return [
-        ...filtered,
-        {
+  const persistSubmittedRecords = async (submittedList: PreparedApplication[]) => {
+    if (submittedList.length === 0) return;
+    const payload = submittedList
+      .map((submitted) => {
+        const sch = scholarships.find((s) => s.id === submitted.scholarshipId);
+        if (!sch) return null;
+        const hasInterviews = sch.interviewRounds.length > 0;
+        const status: DashboardApplicationStatus = hasInterviews
+          ? 'Interview Scheduled'
+          : 'Under Process';
+        return {
           scholarshipId: sch.id,
           scholarshipName: sch.name,
           provider: sch.provider,
           awardAmountINR: sch.awardAmountINR,
+          awardLabel: sch.awardLabel,
           trackingId: submitted.trackingId || 'EB-2026-00000',
-          submittedAt: submitted.submittedAt || new Date().toISOString(),
-          currentStage: initialStage,
+          status,
+          pipelineStage: (hasInterviews ? 'Round 1 Interview' : 'Submitted') as StudentApplicationRecord['pipelineStage'],
           activeRoundNumber: 1,
           interviewWindowLabel: hasInterviews
-            ? `${sch.interviewRounds.length} Interview Round(s) Required`
-            : 'Direct Document Verification',
-        },
-      ];
-    });
+            ? `${sch.interviewRounds.length} Round(s): ${sch.interviewRounds[0].title}`
+            : 'Institute Nodal & Document Verification',
+          nextRenewalDate: null,
+          mappedPayload: submitted.mappedPayload,
+          attachedDocs: submitted.attachedDocs,
+          agentLogs: [
+            {
+              timestamp: submitted.submittedAt || new Date().toISOString(),
+              title: `Submitted ${sch.name}`,
+              detail: `Approved by student. Confirmation Tracking ID: ${submitted.trackingId}.`,
+            },
+          ],
+          renewal: null,
+          submittedAt: submitted.submittedAt || new Date().toISOString(),
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    if (payload.length === 0) return;
+
+    if (session) {
+      await saveStudentProfileRemote(session.token, profile, gapData).catch(() => {});
+      const saved = await persistStudentApplications(session.token, payload);
+      setApplications(saved);
+    } else {
+      const now = new Date().toISOString();
+      setApplications((prev) => {
+        const map = new Map(prev.map((a) => [a.scholarshipId, a]));
+        for (const item of payload) {
+          map.set(item.scholarshipId, {
+            id: `local-${item.scholarshipId}`,
+            ...item,
+            updatedAt: now,
+          });
+        }
+        return Array.from(map.values());
+      });
+    }
   };
 
   const handleApproveAndSubmitOne = async (scholarshipId: string) => {
@@ -362,12 +528,12 @@ export function App() {
       setPreparedApps((prev) =>
         prev.map((a) => (a.scholarshipId === scholarshipId ? submitted : a))
       );
-      registerSubmittedTracking(submitted);
+      await persistSubmittedRecords([submitted]);
       appendLog(
         4,
         'success',
         `Submitted ${submitted.scholarshipName}`,
-        `Approved by student. Confirmation Tracking ID: ${submitted.trackingId}.`,
+        `Approved by student. Tracking ID: ${submitted.trackingId}.`,
         'submit_portal_application'
       );
     } finally {
@@ -379,138 +545,204 @@ export function App() {
     const awaiting = preparedApps.filter(
       (a) => a.status === 'awaiting_approval' && a.declarationAccepted
     );
-    for (const item of awaiting) {
-      await handleApproveAndSubmitOne(item.scholarshipId);
+    if (awaiting.length === 0) return;
+    setIsRunningAgent(true);
+    try {
+      const submittedBatch: PreparedApplication[] = [];
+      for (const item of awaiting) {
+        const submitted = await submitSandboxApplication({
+          ...item,
+          humanApproved: true,
+        });
+        submittedBatch.push(submitted);
+        appendLog(
+          4,
+          'success',
+          `Submitted ${submitted.scholarshipName}`,
+          `Approved by student. Tracking ID: ${submitted.trackingId}.`,
+          'submit_portal_application'
+        );
+      }
+      setPreparedApps((prev) =>
+        prev.map(
+          (a) => submittedBatch.find((s) => s.scholarshipId === a.scholarshipId) || a
+        )
+      );
+      await persistSubmittedRecords(submittedBatch);
+    } finally {
+      setIsRunningAgent(false);
     }
   };
 
-  const handleAdvanceApplicationStage = (scholarshipId: string) => {
-    const sch = scholarships.find((s) => s.id === scholarshipId);
-    setTrackRecords((prev) =>
-      prev.map((rec) => {
-        if (rec.scholarshipId !== scholarshipId) return rec;
-        const maxRounds = sch?.interviewRounds.length || 1;
-        if (rec.currentStage === 'Submitted') {
-          return { ...rec, currentStage: 'Screening Cleared', activeRoundNumber: 1 };
-        }
-        if (rec.currentStage === 'Screening Cleared') {
-          return { ...rec, currentStage: 'Round 1 Interview', activeRoundNumber: 1 };
-        }
-        if (rec.currentStage === 'Round 1 Interview' && maxRounds >= 2) {
-          return { ...rec, currentStage: 'Round 2 Panel', activeRoundNumber: 2 };
-        }
-        return { ...rec, currentStage: 'Awarded' };
-      })
-    );
-    appendLog(
-      5,
-      'adaptation',
-      `Updated Evaluation Pipeline: ${sch?.name || scholarshipId}`,
-      'Synced latest round status and refreshed Interview Prep Co-Pilot context.',
-      'sync_interview_stage'
-    );
-  };
+  const handleUpdateApplicationStatus = async (
+    applicationId: string,
+    nextStatus: DashboardApplicationStatus
+  ) => {
+    const target = applications.find((a) => a.id === applicationId);
+    if (!target) return;
+    const sch = scholarships.find((s) => s.id === target.scholarshipId);
+    let nextRenewal: RenewalRecord | null = target.renewal;
+    let nextRenewalDate = target.nextRenewalDate;
+    let nextWindow = target.interviewWindowLabel;
+    let nextPipeline: StudentApplicationRecord['pipelineStage'] = target.pipelineStage;
 
-  const handleMarkAwardedAndOpenRenewal = (scholarshipId: string) => {
-    const sch = scholarships.find((s) => s.id === scholarshipId);
-    if (!sch) return;
-    setTrackRecords((prev) =>
-      prev.map((rec) =>
-        rec.scholarshipId === scholarshipId ? { ...rec, currentStage: 'Awarded' } : rec
-      )
-    );
-    setRenewals((prev) => {
-      if (prev.some((r) => r.scholarshipId === scholarshipId)) return prev;
-      return [...prev, createInitialRenewalRecord(profile, sch)];
-    });
+    if (nextStatus === 'Interview Scheduled') {
+      nextPipeline = 'Round 1 Interview';
+      nextWindow = sch?.interviewRounds[0]
+        ? `Round 1 Scheduled: ${sch.interviewRounds[0].title}`
+        : 'Round 1 Verification & Panel Interview';
+    } else if (nextStatus === 'Awarded') {
+      nextPipeline = 'Awarded';
+      nextWindow = 'Award Confirmed — Year-1 Grant Disbursed';
+      nextRenewalDate = '2027-08-15';
+      if (sch && !nextRenewal) {
+        nextRenewal = createInitialRenewalRecord(profile, sch);
+      }
+    }
+
+    const logEntry = {
+      timestamp: new Date().toISOString(),
+      title: `Status Updated to ${nextStatus}`,
+      detail:
+        nextStatus === 'Awarded'
+          ? `Confirmed grant and armed Year-2 renewal window (${nextRenewalDate}).`
+          : 'Interview Prep Co-Pilot unlocked in Student Dashboard.',
+    };
+
+    if (session) {
+      const updated = await patchStudentApplication(session.token, applicationId, {
+        status: nextStatus,
+        pipelineStage: nextPipeline,
+        interviewWindowLabel: nextWindow,
+        nextRenewalDate,
+        renewal: nextRenewal,
+        appendLog: logEntry,
+      });
+      setApplications((prev) => prev.map((a) => (a.id === applicationId ? updated : a)));
+    } else {
+      setApplications((prev) =>
+        prev.map((a) =>
+          a.id === applicationId
+            ? {
+                ...a,
+                status: nextStatus,
+                pipelineStage: nextPipeline,
+                interviewWindowLabel: nextWindow,
+                nextRenewalDate,
+                renewal: nextRenewal,
+                agentLogs: [...a.agentLogs, logEntry],
+              }
+            : a
+        )
+      );
+    }
+
     appendLog(
-      6,
+      nextStatus === 'Awarded' ? 6 : 5,
       'success',
-      `Award Confirmed — Renewal Tracker Armed`,
-      `Activated Next-Year Renewal Tracker for ${sch.name} (Min CGPA: ${sch.renewalPolicy.minRenewalCGPA}).`,
-      'activate_renewal_tracker'
+      `${target.scholarshipName}: ${nextStatus}`,
+      logEntry.detail,
+      'sync_application_status'
     );
-    setStage(6);
   };
 
-  const handleAdvanceRenewalTimeline = (scholarshipId: string) => {
-    const sch = scholarships.find((s) => s.id === scholarshipId);
+  const applyRenewalPatch = async (
+    applicationId: string,
+    computeNext: (rec: RenewalRecord, sch: Scholarship) => RenewalRecord,
+    logTitle: string,
+    logDetail: string
+  ) => {
+    const target = applications.find((a) => a.id === applicationId);
+    if (!target || !target.renewal) return;
+    const sch = scholarships.find((s) => s.id === target.scholarshipId);
     if (!sch) return;
-    setRenewals((prev) =>
-      prev.map((rec) => {
-        if (rec.scholarshipId !== scholarshipId) return rec;
+
+    const updatedRenewal = computeNext(target.renewal, sch);
+    const logEntry = {
+      timestamp: new Date().toISOString(),
+      title: logTitle,
+      detail: logDetail,
+    };
+
+    if (session) {
+      const updated = await patchStudentApplication(session.token, applicationId, {
+        renewal: updatedRenewal,
+        appendLog: logEntry,
+      });
+      setApplications((prev) => prev.map((a) => (a.id === applicationId ? updated : a)));
+    } else {
+      setApplications((prev) =>
+        prev.map((a) =>
+          a.id === applicationId
+            ? { ...a, renewal: updatedRenewal, agentLogs: [...a.agentLogs, logEntry] }
+            : a
+        )
+      );
+    }
+
+    appendLog(6, 'plan', logTitle, logDetail, 'check_renewal_window');
+  };
+
+  const handleAdvanceRenewalTimeline = async (applicationId: string) => {
+    await applyRenewalPatch(
+      applicationId,
+      (rec, sch) => {
         const order: RenewalRecord['timelineMonth'][] = [0, 9, 11, 12];
         const idx = order.indexOf(rec.timelineMonth);
         const nextMonth = order[Math.min(order.length - 1, idx + 1)];
         return evaluateRenewalRecord({ ...rec, timelineMonth: nextMonth }, sch);
-      })
-    );
-    appendLog(
-      6,
-      'plan',
-      `Simulated Timeline Advancement: ${sch.name}`,
-      'Triggered proactive next-year renewal window notification and document checklist.',
-      'check_renewal_window'
+      },
+      'Simulated Next-Year Renewal Window',
+      'Advanced renewal timeline and verified continuation criteria and documents.'
     );
   };
 
-  const handleUpdateRenewalFields = (
-    scholarshipId: string,
+  const handleUpdateRenewalFields = async (
+    applicationId: string,
     patch: Partial<
       Pick<RenewalRecord, 'latestCGPA' | 'backlogsCount' | 'updatedIncomeLPA' | 'promotedToYear'>
     >
   ) => {
-    const sch = scholarships.find((s) => s.id === scholarshipId);
-    if (!sch) return;
-    setRenewals((prev) =>
-      prev.map((rec) => {
-        if (rec.scholarshipId !== scholarshipId) return rec;
-        const updated = evaluateRenewalRecord({ ...rec, ...patch }, sch);
-        appendLog(
-          6,
-          'constraint_check',
-          `Re-Evaluated Renewal Eligibility: ${sch.name}`,
-          `CGPA: ${updated.latestCGPA}, Backlogs: ${updated.backlogsCount}, Status: ${updated.eligibilityStatus.toUpperCase()}.`,
-          'evaluate_renewal_constraints'
-        );
-        return updated;
-      })
+    await applyRenewalPatch(
+      applicationId,
+      (rec, sch) => evaluateRenewalRecord({ ...rec, ...patch }, sch),
+      'Updated Renewal Academic & Income Criteria',
+      'Re-evaluated next-year renewal eligibility rules in real time.'
     );
   };
 
-  const handleToggleRenewalDoc = (
-    scholarshipId: string,
+  const handleToggleRenewalDoc = async (
+    applicationId: string,
     docKey: keyof RenewalRecord['docsUploaded']
   ) => {
-    const sch = scholarships.find((s) => s.id === scholarshipId);
-    if (!sch) return;
-    setRenewals((prev) =>
-      prev.map((rec) => {
-        if (rec.scholarshipId !== scholarshipId) return rec;
-        const nextDocs = { ...rec.docsUploaded, [docKey]: !rec.docsUploaded[docKey] };
-        return evaluateRenewalRecord({ ...rec, docsUploaded: nextDocs }, sch);
-      })
+    await applyRenewalPatch(
+      applicationId,
+      (rec, sch) =>
+        evaluateRenewalRecord(
+          {
+            ...rec,
+            docsUploaded: {
+              ...rec.docsUploaded,
+              [docKey]: !rec.docsUploaded[docKey],
+            },
+          },
+          sch
+        ),
+      'Updated Renewal Document Checklist',
+      `Toggled continuation proof (${docKey}).`
     );
   };
 
-  const handleSubmitRenewal = (scholarshipId: string) => {
-    const sch = scholarships.find((s) => s.id === scholarshipId);
-    setRenewals((prev) =>
-      prev.map((rec) => {
-        if (rec.scholarshipId !== scholarshipId) return rec;
-        return {
-          ...rec,
-          renewalSubmitted: true,
-          renewalTrackingId: `EB-REN-2027-${scholarshipId.slice(0, 4).toUpperCase()}`,
-        };
-      })
-    );
-    appendLog(
-      6,
-      'success',
-      `Year-2 Renewal Submitted: ${sch?.name || scholarshipId}`,
-      'Next-year scholarship renewal packet verified and queued for nodal disbursement.',
-      'submit_renewal_application'
+  const handleSubmitRenewal = async (applicationId: string) => {
+    await applyRenewalPatch(
+      applicationId,
+      (rec) => ({
+        ...rec,
+        renewalSubmitted: true,
+        renewalTrackingId: `EB-REN-2027-${rec.scholarshipId.slice(0, 4).toUpperCase()}`,
+      }),
+      'Year-2 Renewal Application Submitted',
+      'Next-year scholarship renewal packet verified and queued for nodal disbursement.'
     );
   };
 
@@ -518,167 +750,225 @@ export function App() {
     selectedIds.includes(s.id)
   );
 
+  const isApplicationFunnel =
+    route === '/onboarding' || route === '/recommendations' || route === '/gaps';
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
       <a
         href="#main-workspace"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-indigo-600 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-[#1D4ED8] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
       >
-        Skip to main workspace
+        Skip to main content
       </a>
 
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-slate-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 shadow-lg shadow-indigo-500/20">
-              <Bot className="h-5 w-5 text-white" aria-hidden="true" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-white">EduBridge</h1>
-                <span className="rounded-full border border-indigo-500/40 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
-                  PromptWars · Autonomous Systems
+      {/* Clean 3-Zone Portal Top Navigation */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-8 px-4 sm:px-6">
+          {/* Zone 1: Brand Wordmark */}
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className="shrink-0 whitespace-nowrap font-display text-xl font-bold tracking-tight text-[#0F2744]"
+          >
+            EduBridge
+          </button>
+
+          {/* Zone 2: Navigation Links */}
+          <nav
+            aria-label="Primary portal navigation"
+            className="flex items-center gap-6 overflow-x-auto"
+          >
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              aria-current={route === '/' ? 'page' : undefined}
+              className={`whitespace-nowrap border-b-2 py-5 text-sm font-medium transition ${
+                route === '/'
+                  ? 'border-[#1D4ED8] font-semibold text-[#0F2744]'
+                  : 'border-transparent text-slate-600 hover:text-[#0F2744]'
+              }`}
+            >
+              Browse Scholarships
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/dashboard')}
+              aria-current={route === '/dashboard' ? 'page' : undefined}
+              className={`whitespace-nowrap border-b-2 py-5 text-sm font-medium transition ${
+                route === '/dashboard'
+                  ? 'border-[#1D4ED8] font-semibold text-[#0F2744]'
+                  : 'border-transparent text-slate-600 hover:text-[#0F2744]'
+              }`}
+            >
+              My Dashboard
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowLogDrawer(true)}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent py-5 text-sm font-medium text-slate-600 transition hover:text-[#0F2744]"
+            >
+              <Activity className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+              Agent Activity Log
+              {logs.length > 0 && (
+                <span className="font-mono text-xs font-semibold text-[#1D4ED8] tabular-nums">
+                  ({logs.length})
                 </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                End-to-End Autonomous Scholarship Execution Agent (Profile → Apply → Interview → Renewal)
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
-                geminiConfigured
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-sky-500/40 bg-sky-500/15 text-sky-200'
-              }`}
-            >
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
-              {geminiConfigured ? 'Gemini API Connected' : 'Grounded AI Engine Active'}
-            </span>
-
-            <button
-              type="button"
-              onClick={() => setShowOfficialCatalog((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition ${
-                showOfficialCatalog
-                  ? 'border-indigo-400 bg-indigo-600 text-white'
-                  : 'border-slate-700 bg-slate-900 text-slate-200 hover:border-indigo-400 hover:text-white'
-              }`}
-            >
-              <Database className="h-3 w-3" aria-hidden="true" />
-              {showOfficialCatalog ? 'Back to Workflow' : 'Official SQL Catalog'}
+              )}
             </button>
 
             <button
               type="button"
-              onClick={handleResetAll}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 hover:border-slate-500 hover:text-white"
+              onClick={() => navigate('/catalog')}
+              aria-current={route === '/catalog' ? 'page' : undefined}
+              className={`hidden whitespace-nowrap border-b-2 py-5 text-sm font-medium transition sm:inline-block ${
+                route === '/catalog'
+                  ? 'border-[#1D4ED8] font-semibold text-[#0F2744]'
+                  : 'border-transparent text-slate-600 hover:text-[#0F2744]'
+              }`}
             >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              Reset
+              Official Catalog
             </button>
+          </nav>
+
+          {/* Zone 3: Single Primary Action */}
+          <div className="shrink-0">
+            {session ? (
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#0F2744] transition hover:bg-slate-50"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                Logout ({session.student.fullName.split(' ')[0]})
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/dashboard')}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0F2744] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#173761]"
+              >
+                <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                Student Login
+              </button>
+            )}
           </div>
         </div>
 
-        {/* 6-Stage Stepper */}
-        <nav
-          aria-label="Scholarship workflow stages"
-          className="mx-auto max-w-7xl overflow-x-auto px-4 pb-3 sm:px-6"
-        >
-          <ol className="flex min-w-max items-center gap-2">
-            {WORKFLOW_STEPS.map(({ stage: sNum, shortTitle, Icon }) => {
-              const isCurrent = stage === sNum;
-              const isCompleted = stage > sNum;
-              return (
-                <li key={sNum}>
-                  <button
-                    type="button"
-                    aria-current={isCurrent ? 'step' : undefined}
-                    onClick={() => setStage(sNum)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                      isCurrent
-                        ? 'border-indigo-400 bg-indigo-600 text-white shadow-md shadow-indigo-600/25'
-                        : isCompleted
-                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                          : 'border-slate-800 bg-slate-900/80 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                    }`}
-                  >
-                    {isCompleted ? (
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    ) : (
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                    )}
-                    {shortTitle}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
+        {/* Sub-bar visible only during the 3-step application funnel */}
+        {isApplicationFunnel && (
+          <div className="border-t border-slate-100 bg-slate-50">
+            <nav
+              aria-label="Application funnel steps"
+              className="mx-auto flex max-w-7xl items-center gap-6 overflow-x-auto px-4 py-2 text-xs sm:px-6"
+            >
+              <button
+                type="button"
+                onClick={() => navigate('/onboarding')}
+                className={`whitespace-nowrap font-semibold ${
+                  route === '/onboarding'
+                    ? 'text-[#1D4ED8]'
+                    : 'text-slate-600 hover:text-[#0F2744]'
+                }`}
+              >
+                1. Student Onboarding
+              </button>
+              <span className="text-slate-300" aria-hidden="true">
+                /
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleOpenRecommendations()}
+                className={`whitespace-nowrap font-semibold ${
+                  route === '/recommendations'
+                    ? 'text-[#1D4ED8]'
+                    : 'text-slate-600 hover:text-[#0F2744]'
+                }`}
+              >
+                2. Eligible Recommendations
+              </button>
+              <span className="text-slate-300" aria-hidden="true">
+                /
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate('/gaps')}
+                className={`whitespace-nowrap font-semibold ${
+                  route === '/gaps'
+                    ? 'text-[#1D4ED8]'
+                    : 'text-slate-600 hover:text-[#0F2744]'
+                }`}
+              >
+                3. Gap Collector &amp; Auto-Apply
+              </button>
+            </nav>
+          </div>
+        )}
       </header>
 
-      {/* Main Split Workspace */}
-      <main
-        id="main-workspace"
-        className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12"
-      >
-        <div className="lg:col-span-8">
-          {showOfficialCatalog ? (
-            <OfficialCatalogPanel
-              profile={profile}
-              onCatalogUpdated={() => {
-                fetchScholarshipsCatalog()
-                  .then((list) => setScholarships(list))
-                  .catch(() => {});
-              }}
-            />
-          ) : (
-            <>
-              {stage === 1 && (
-            <Stage1Onboarding
-              profile={profile}
-              onChangeProfile={setProfile}
-              onLoadSample={handleLoadSample}
-              onProceedToMatching={handleRunMatching}
-              isMatching={isRunningAgent}
-            />
-          )}
+      {/* Main Content */}
+      <main id="main-workspace" className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        {route === '/' && (
+          <Page1LandingDirectory
+            scholarships={scholarships}
+            session={session}
+            onNavigateRegister={() => navigate('/onboarding')}
+            onNavigateLogin={() => navigate('/dashboard')}
+            onDemoQuickLogin={handleDemoQuickLogin}
+            onNavigateRecommendations={() => void handleOpenRecommendations()}
+            isBusy={isRunningAgent}
+          />
+        )}
 
-          {stage === 2 && (
-            <Stage2Matching
-              batchResult={batchResult}
-              selectedIds={selectedIds}
-              onToggleSelect={handleToggleSelectScholarship}
-              onSelectAllEligible={(eligibleIds) => {
-                setSelectedIds(eligibleIds);
+        {route === '/onboarding' && (
+          <Stage1Onboarding
+            profile={profile}
+            session={session}
+            onChangeProfile={setProfile}
+            onLoadSample={handleLoadSample}
+            onDemoQuickLogin={handleDemoQuickLogin}
+            onRegisterAndMatch={handleRegisterAndMatch}
+            isMatching={isRunningAgent}
+            authError={authError}
+          />
+        )}
+
+        {route === '/recommendations' && (
+          <Stage2Matching
+            batchResult={batchResult}
+            selectedIds={selectedIds}
+            onToggleSelect={handleToggleSelectScholarship}
+            onSelectAllEligible={(eligibleIds) => {
+              setSelectedIds(eligibleIds);
+              appendLog(
+                2,
+                'adaptation',
+                `Selected All ${eligibleIds.length} Eligible Scholarships`,
+                'Expanded batch queue across all eligible schemes.',
+                'select_all_eligible'
+              );
+            }}
+            onResetToAgentRecommendation={() => {
+              if (batchResult) {
+                setSelectedIds(batchResult.recommendedIds);
                 appendLog(
                   2,
                   'adaptation',
-                  `Student Selected All ${eligibleIds.length} Eligible Scholarships`,
-                  'Expanded auto-apply queue to include all eligible Private, Government, and Specialized scholarships.',
-                  'select_all_eligible'
+                  'Restored Agent Recommended Batch',
+                  `Reset selection to ${batchResult.recommendedIds.length} conflict-free optimal scholarship(s).`,
+                  'restore_optimal_batch'
                 );
-              }}
-              onResetToAgentRecommendation={() => {
-                if (batchResult) {
-                  setSelectedIds(batchResult.recommendedIds);
-                  appendLog(
-                    2,
-                    'adaptation',
-                    'Restored Optimal Agent Portfolio',
-                    `Reset selection to ${batchResult.recommendedIds.length} conflict-free optimal scholarships.`,
-                    'restore_optimal_batch'
-                  );
-                }
-              }}
-              onProceedToGaps={handleProceedToGaps}
-            />
-          )}
+              }
+            }}
+            onProceedToGaps={handleProceedToGaps}
+            onBackToOnboarding={() => navigate('/onboarding')}
+          />
+        )}
 
-          {stage === 3 && (
+        {route === '/gaps' && (
+          gapsStep === 'collect' ? (
             <Stage3GapCollector
               profile={profile}
               selectedScholarships={selectedScholarships}
@@ -686,11 +976,10 @@ export function App() {
               onChangeGapData={setGapData}
               onDraftEssayWithAI={handleDraftEssayWithAI}
               onDraftAllEssaysWithAI={handleDraftAllEssaysWithAI}
-              onProceedToExecution={() => setStage(4)}
+              onProceedToExecution={() => setGapsStep('execute')}
+              onBackToRecommendations={() => navigate('/recommendations')}
             />
-          )}
-
-          {stage === 4 && (
+          ) : (
             <Stage4AutoApply
               preparedApps={preparedApps}
               isExecuting={isRunningAgent}
@@ -698,46 +987,66 @@ export function App() {
               onToggleDeclaration={handleToggleDeclaration}
               onApproveAndSubmitOne={handleApproveAndSubmitOne}
               onApproveAndSubmitAll={handleApproveAndSubmitAll}
-              onProceedToInterviews={() => setStage(5)}
+              onBackToGaps={() => setGapsStep('collect')}
+              onProceedToDashboard={() => navigate('/dashboard')}
             />
-          )}
+          )
+        )}
 
-          {stage === 5 && (
-            <Stage5InterviewHub
-              profile={profile}
-              scholarships={scholarships}
-              gapData={gapData}
-              trackRecords={trackRecords}
-              onAdvanceApplicationStage={handleAdvanceApplicationStage}
-              onMarkAwardedAndOpenRenewal={handleMarkAwardedAndOpenRenewal}
-            />
-          )}
+        {route === '/dashboard' && (
+          <Page5StudentDashboard
+            session={session}
+            profile={profile}
+            gapData={gapData}
+            scholarships={scholarships}
+            applications={applications}
+            onLoginStudent={handleLoginStudent}
+            onDemoQuickLogin={handleDemoQuickLogin}
+            onNavigateRegister={() => navigate('/onboarding')}
+            onNavigateRecommendations={() => void handleOpenRecommendations()}
+            onUpdateApplicationStatus={handleUpdateApplicationStatus}
+            onAdvanceRenewalTimeline={handleAdvanceRenewalTimeline}
+            onUpdateRenewalFields={handleUpdateRenewalFields}
+            onToggleRenewalDoc={handleToggleRenewalDoc}
+            onSubmitRenewal={handleSubmitRenewal}
+            isBusy={isRunningAgent}
+            authError={authError}
+          />
+        )}
 
-          {stage === 6 && (
-            <Stage6RenewalTracker
-              renewals={renewals}
-              scholarships={scholarships}
-              onAdvanceTimeline={handleAdvanceRenewalTimeline}
-              onUpdateRenewalFields={handleUpdateRenewalFields}
-              onToggleRenewalDoc={handleToggleRenewalDoc}
-              onSubmitRenewal={handleSubmitRenewal}
-            />
-          )}
-            </>
-          )}
-        </div>
+        {route === '/catalog' && (
+          <OfficialCatalogPanel
+            profile={profile}
+            onCatalogUpdated={() => {
+              fetchScholarshipsCatalog()
+                .then((list) => setScholarships(list))
+                .catch(() => {});
+            }}
+          />
+        )}
+      </main>
 
-        {/* Sticky Live Agent Log */}
-        <div className="lg:col-span-4">
-          <div className="lg:sticky lg:top-32">
+      {/* Slide-Over Agent Activity Log Drawer */}
+      {showLogDrawer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Agent Activity Log Drawer"
+          className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowLogDrawer(false);
+          }}
+        >
+          <div className="h-full w-full max-w-md border-l border-slate-200 bg-white shadow-2xl">
             <AgentActivityLog
               logs={logs}
               isRunning={isRunningAgent}
               batchProgress={batchProgress}
+              onClose={() => setShowLogDrawer(false)}
             />
           </div>
         </div>
-      </main>
+      )}
     </div>
   );
 }

@@ -26,7 +26,6 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
 
   const currentScene = scenes[sceneIdx] || scenes[0];
 
-  // Reset when scenes change
   useEffect(() => {
     setSceneIdx(0);
     setElapsedInScene(0);
@@ -36,7 +35,6 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
     }
   }, [title, scenes]);
 
-  // Playback timer
   useEffect(() => {
     if (!isPlaying || !currentScene) return;
     const timer = window.setInterval(() => {
@@ -55,7 +53,6 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
     return () => window.clearInterval(timer);
   }, [isPlaying, sceneIdx, currentScene, scenes.length]);
 
-  // Optional Web Speech API narration
   useEffect(() => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
@@ -69,7 +66,6 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
     };
   }, [isPlaying, voiceEnabled, sceneIdx, currentScene]);
 
-  // Draw crisp animated slide frame onto HTML5 Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !currentScene) return;
@@ -80,37 +76,27 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
     const h = canvas.height;
     const progress = Math.min(1, elapsedInScene / Math.max(1, currentScene.durationSec));
 
-    // Background gradient
     const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(0.55, '#1e1b4b');
-    grad.addColorStop(1, '#0f172a');
+    grad.addColorStop(0, '#0f2744');
+    grad.addColorStop(0.6, '#173761');
+    grad.addColorStop(1, '#0f2744');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle decorative accent glow
-    ctx.fillStyle = 'rgba(99, 102, 241, 0.14)';
-    ctx.beginPath();
-    ctx.arc(w - 80, 60, 110, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Header pill
-    ctx.fillStyle = 'rgba(129, 140, 248, 0.22)';
-    ctx.fillRect(28, 24, 178, 26);
-    ctx.fillStyle = '#c7d2fe';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(28, 24, 240, 26);
+    ctx.fillStyle = '#bfdbfe';
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText(
-      `SCENE ${currentScene.sceneNumber} OF ${scenes.length} · ${currentScene.title.toUpperCase()}`,
+      `SCENE ${currentScene.sceneNumber} OF ${scenes.length} · ${currentScene.title}`,
       38,
       41
     );
 
-    // Headline
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 22px system-ui, sans-serif';
     ctx.fillText(currentScene.visualHeadline.slice(0, 56), 28, 86);
 
-    // Bullet points
     ctx.font = '14px system-ui, sans-serif';
     currentScene.bulletPoints.forEach((pt, idx) => {
       const y = 128 + idx * 34;
@@ -119,26 +105,24 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
       ctx.arc(36, y - 5, 4, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#e2e8f0';
+      ctx.fillStyle = '#f1f5f9';
       ctx.fillText(pt.slice(0, 72), 52, y);
     });
 
-    // Coaching tip footer box
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
     ctx.fillRect(28, h - 76, w - 56, 46);
-    ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.6)';
     ctx.strokeRect(28, h - 76, w - 56, 46);
     ctx.fillStyle = '#6ee7b7';
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.fillText('COACH TIP:', 40, h - 49);
-    ctx.fillStyle = '#cbd5e1';
+    ctx.fillStyle = '#e2e8f0';
     ctx.font = '12px system-ui, sans-serif';
     ctx.fillText(currentScene.coachingTip.slice(0, 82), 120, h - 49);
 
-    // Bottom progress bar
-    ctx.fillStyle = 'rgba(51, 65, 85, 0.8)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
     ctx.fillRect(0, h - 6, w, 6);
-    ctx.fillStyle = '#6366f1';
+    ctx.fillStyle = '#10b981';
     ctx.fillRect(0, h - 6, w * progress, 6);
   }, [currentScene, elapsedInScene, scenes.length]);
 
@@ -146,17 +130,16 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950">
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <canvas
           ref={canvasRef}
           width={760}
           height={310}
           aria-label={`Interactive video slide: ${currentScene.title}`}
-          className="h-auto w-full"
+          className="h-auto w-full bg-[#0f2744]"
         />
 
-        {/* Video Transport Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/90 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-4 py-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -166,7 +149,7 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
                 setSceneIdx((i) => Math.max(0, i - 1));
                 setElapsedInScene(0);
               }}
-              className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-200 hover:border-indigo-400 disabled:opacity-40"
+              className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700 hover:border-blue-600 disabled:opacity-40"
             >
               <SkipBack className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -174,7 +157,7 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
             <button
               type="button"
               onClick={() => setIsPlaying((p) => !p)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2744] px-4 py-2 text-xs font-semibold text-white hover:bg-[#173761] whitespace-nowrap"
             >
               {isPlaying ? (
                 <>
@@ -195,14 +178,14 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
                 setSceneIdx((i) => Math.min(scenes.length - 1, i + 1));
                 setElapsedInScene(0);
               }}
-              className="rounded-lg border border-slate-700 bg-slate-950 p-2 text-slate-200 hover:border-indigo-400 disabled:opacity-40"
+              className="rounded-lg border border-slate-300 bg-white p-2 text-slate-700 hover:border-blue-600 disabled:opacity-40"
             >
               <SkipForward className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="text-xs tabular-nums text-slate-300">
+            <span className="font-mono text-xs tabular-nums text-slate-600">
               Scene {sceneIdx + 1}/{scenes.length} · {Math.floor(elapsedInScene)}s /{' '}
               {currentScene.durationSec}s
             </span>
@@ -210,10 +193,10 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
               type="button"
               onClick={() => setVoiceEnabled((v) => !v)}
               aria-pressed={voiceEnabled}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap ${
                 voiceEnabled
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-700 bg-slate-950 text-slate-300'
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                  : 'border-slate-300 bg-white text-slate-700'
               }`}
             >
               {voiceEnabled ? (
@@ -230,7 +213,6 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
         </div>
       </div>
 
-      {/* Chapter Pills & Synchronized Script */}
       <div className="flex flex-wrap gap-2">
         {scenes.map((s, idx) => (
           <button
@@ -242,8 +224,8 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
             }}
             className={`rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
               idx === sceneIdx
-                ? 'border-indigo-400 bg-indigo-500/20 text-indigo-200'
-                : 'border-slate-800 bg-slate-900 text-slate-400 hover:border-slate-700'
+                ? 'border-blue-600 bg-blue-50 text-blue-900'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'
             }`}
           >
             {s.sceneNumber}. {s.title}
@@ -251,11 +233,11 @@ export const VideoGuidePlayer: React.FC<VideoGuidePlayerProps> = ({
         ))}
       </div>
 
-      <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-4">
-        <div className="text-xs font-semibold uppercase tracking-wider text-indigo-300">
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="text-xs font-semibold text-blue-900">
           Synchronized Narration Script
         </div>
-        <p className="mt-1.5 text-sm leading-relaxed text-slate-200">
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
           {currentScene.narrationScript}
         </p>
       </div>

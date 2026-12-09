@@ -27,6 +27,7 @@ interface Stage3GapCollectorProps {
   onDraftEssayWithAI: (scholarship: Scholarship, req: GapRequirement) => Promise<void>;
   onDraftAllEssaysWithAI: () => Promise<void>;
   onProceedToExecution: () => void;
+  onBackToRecommendations: () => void;
 }
 
 export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
@@ -37,6 +38,7 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
   onDraftEssayWithAI,
   onDraftAllEssaysWithAI,
   onProceedToExecution,
+  onBackToRecommendations,
 }) => {
   const [draftingKey, setDraftingKey] = useState<string | null>(null);
   const [draftingAll, setDraftingAll] = useState(false);
@@ -63,7 +65,7 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
       banking: {
         accountHolderName: profile.fullName || 'Student Applicant',
         accountNumber: '3849 2019 4412',
-        // Lowercase intentionally demonstrates Stage 4 autonomous IFSC recovery!
+        // Lowercase intentionally triggers autonomous IFSC auto-recovery in execution
         ifscCode: 'sbin0004192',
         bankName: 'State Bank of India',
       },
@@ -120,88 +122,92 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
   };
 
   const inputClass =
-    'w-full rounded-xl border border-slate-700 bg-slate-950/90 px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-400 focus:outline-none';
-  const labelClass = 'mb-1 block text-xs font-medium text-slate-300';
+    'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none';
+  const labelClass = 'mb-1 block text-xs font-semibold text-slate-700';
 
   if (selectedScholarships.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center text-sm text-slate-300">
-        Select at least one scholarship in Stage 2 to analyze missing items.
+      <div className="rounded-xl border border-slate-200 bg-white p-10 text-center space-y-4">
+        <p className="text-sm text-slate-600">
+          Select at least one eligible scholarship in Recommendations to inspect missing fields and launch autonomous submission.
+        </p>
+        <button
+          type="button"
+          onClick={onBackToRecommendations}
+          className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+        >
+          Back to Recommendations
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      {/* Header & Reused Vault Banner */}
-      <section className="rounded-2xl border border-indigo-500/35 bg-gradient-to-br from-indigo-950/60 via-slate-900 to-slate-900 p-5">
+    <div className="space-y-6">
+      {/* Header & Already Satisfied Summary */}
+      <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-semibold text-indigo-300">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              Stage 3 · Smart Gap &amp; Deduplicated Collector
-            </span>
-            <h2 className="mt-2 text-xl font-bold text-white">
-              Only Collect Missing &amp; Scholarship-Specific Items
-            </h2>
-            <p className="mt-1 max-w-2xl text-sm text-slate-300">
-              EduBridge automatically reuses your Stage 1 profile and 5 core documents across all{' '}
-              <strong>{selectedScholarships.length}</strong> selected scholarships, deduplicating shared requirements like DBT bank details.
+          <div className="max-w-2xl">
+            <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#1D4ED8]">
+              Page 4 · Scholarship-Specific Gap &amp; Document Collector
+            </p>
+            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#0F2744]">
+              Collect Only Missing Items Across {selectedScholarships.length} Selected Scholarship(s)
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Your onboarding profile and 5 core documents are already mapped. EduBridge only prompts once for shared banking/fee/institution fields, extra certificates, and editable SOP drafts.
             </p>
           </div>
           <button
             type="button"
             onClick={fillDemoGapInputs}
-            className="rounded-xl border border-sky-400/40 bg-sky-500/15 px-3.5 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25"
+            className="rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-semibold text-[#1D4ED8] transition hover:bg-blue-100"
           >
             Quick-Fill Shared Gap Fields &amp; Docs
           </button>
         </div>
 
-        {/* Reused items pills */}
-        <div className="mt-4 flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-semibold text-emerald-300">Reused Automatically:</span>
-          {analysis.analyses[0]?.reusedFromStage1.map((item) => (
-            <span
-              key={item}
-              className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] text-emerald-200"
-            >
-              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-              {item}
-            </span>
-          ))}
+        {/* Already Satisfied from Onboarding */}
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-3.5 text-xs text-emerald-900">
+          <div className="font-semibold text-emerald-900">
+            Already Satisfied from Onboarding Vault:
+          </div>
+          <p className="mt-1 text-emerald-800">
+            {(analysis.analyses[0]?.reusedFromStage1 || []).join(' · ')}
+          </p>
         </div>
 
         {/* Per-scholarship readiness meters */}
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           {analysis.analyses.map((a) => (
             <div
               key={a.scholarshipId}
-              className="rounded-xl border border-slate-800 bg-slate-950/70 p-3"
+              className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
             >
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="truncate font-semibold text-slate-100">
+                <span className="truncate font-semibold text-[#0F2744]">
                   {a.scholarshipName}
                 </span>
                 <span
-                  className={`font-bold ${
-                    a.readyForExecution ? 'text-emerald-400' : 'text-amber-300'
+                  className={`font-mono font-bold tabular-nums ${
+                    a.readyForExecution ? 'text-emerald-700' : 'text-amber-700'
                   }`}
                 >
                   {a.completionPercent}%
                 </span>
               </div>
-              <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
                   className={`h-full rounded-full transition-all ${
-                    a.readyForExecution ? 'bg-emerald-400' : 'bg-amber-400'
+                    a.readyForExecution ? 'bg-emerald-600' : 'bg-amber-500'
                   }`}
                   style={{ width: `${a.completionPercent}%` }}
                 />
               </div>
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1.5 text-xs text-slate-600">
                 {a.readyForExecution
-                  ? 'All requirements ready for Stage 4 execution.'
+                  ? 'All required fields & documents satisfied.'
                   : `Missing: ${a.missingItems.map((m) => m.label).join(', ')}`}
               </p>
             </div>
@@ -211,16 +217,16 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
 
       {/* Shared Banking / DBT */}
       {analysis.needsBanking && (
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-          <div className="mb-3 flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <section className="rounded-xl border border-slate-200 bg-white p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
-              <Landmark className="h-4 w-4 text-sky-400" aria-hidden="true" />
-              <h3 className="text-base font-semibold text-white">
+              <Landmark className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+              <h2 className="text-base font-bold text-[#0F2744]">
                 Banking / DBT Details (Collected Once, Shared Across All)
-              </h3>
+              </h2>
             </div>
-            <span className="text-[11px] text-slate-400">
-              Tip: Lowercase IFSC or spaces will be auto-recovered in Stage 4!
+            <span className="text-xs text-slate-500">
+              Lowercase IFSC or spaces are auto-corrected by the agent
             </span>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -303,12 +309,12 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
       {(analysis.needsFees || analysis.needsInstitution) && (
         <div className="grid gap-5 md:grid-cols-2">
           {analysis.needsFees && (
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-              <div className="mb-3 flex items-center gap-2 border-b border-slate-800 pb-2.5">
-                <Receipt className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                <h3 className="text-base font-semibold text-white">
+            <section className="rounded-xl border border-slate-200 bg-white p-6">
+              <div className="mb-4 flex items-center gap-2 border-b border-slate-100 pb-3">
+                <Receipt className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                <h2 className="text-base font-bold text-[#0F2744]">
                   Fee &amp; Financial Breakdown
-                </h3>
+                </h2>
               </div>
               <div className="space-y-3">
                 <div>
@@ -373,12 +379,12 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
           )}
 
           {analysis.needsInstitution && (
-            <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-              <div className="mb-3 flex items-center gap-2 border-b border-slate-800 pb-2.5">
-                <Building2 className="h-4 w-4 text-amber-400" aria-hidden="true" />
-                <h3 className="text-base font-semibold text-white">
+            <section className="rounded-xl border border-slate-200 bg-white p-6">
+              <div className="mb-4 flex items-center gap-2 border-b border-slate-100 pb-3">
+                <Building2 className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+                <h2 className="text-base font-bold text-[#0F2744]">
                   Institution Verification Details
-                </h3>
+                </h2>
               </div>
               <div className="space-y-3">
                 <div>
@@ -449,12 +455,12 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
 
       {/* Extra Scholarship-Specific Documents */}
       {analysis.uniqueExtraDocs.length > 0 && (
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-          <div className="mb-3 flex items-center gap-2 border-b border-slate-800 pb-2.5">
-            <FilePlus2 className="h-4 w-4 text-purple-400" aria-hidden="true" />
-            <h3 className="text-base font-semibold text-white">
+        <section className="rounded-xl border border-slate-200 bg-white p-6">
+          <div className="mb-4 flex items-center gap-2 border-b border-slate-100 pb-3">
+            <FilePlus2 className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+            <h2 className="text-base font-bold text-[#0F2744]">
               Additional Scholarship-Specific Documents
-            </h3>
+            </h2>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             {analysis.uniqueExtraDocs.map((req) => {
@@ -463,26 +469,27 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
               return (
                 <div
                   key={docKey}
-                  className={`rounded-xl border p-3.5 ${
+                  className={`rounded-xl border p-4 ${
                     uploaded
-                      ? 'border-emerald-500/40 bg-emerald-950/20'
-                      : 'border-slate-800 bg-slate-950/70'
+                      ? 'border-emerald-200 bg-emerald-50/40'
+                      : 'border-slate-200 bg-slate-50/60'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h4 className="text-sm font-semibold text-slate-100">{req.label}</h4>
-                      <p className="text-xs text-slate-400">{req.description}</p>
+                      <h3 className="text-sm font-bold text-[#0F2744]">{req.label}</h3>
+                      <p className="text-xs text-slate-600">{req.description}</p>
                     </div>
                     {uploaded && (
-                      <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                      <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                        <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                         Attached
                       </span>
                     )}
                   </div>
-                  <div className="mt-2.5 flex flex-wrap gap-2">
-                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 hover:border-indigo-400">
-                      <Upload className="h-3 w-3" aria-hidden="true" />
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#1D4ED8] hover:text-[#1D4ED8]">
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                       Upload
                       <input
                         type="file"
@@ -494,13 +501,13 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
                     <button
                       type="button"
                       onClick={() => attachSampleExtraDoc(docKey, req.id)}
-                      className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20"
+                      className="rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-100"
                     >
                       Attach Sample
                     </button>
                   </div>
                   {uploaded && (
-                    <p className="mt-2 truncate text-[11px] text-emerald-300">
+                    <p className="mt-2 truncate font-mono text-[11px] text-emerald-800">
                       {uploaded.fileName} ({uploaded.fileSizeKB} KB)
                     </p>
                   )}
@@ -513,13 +520,13 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
 
       {/* AI-Assisted Short Answers / SOPs */}
       {analysis.allEssays.length > 0 && (
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <section className="rounded-xl border border-slate-200 bg-white p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="flex items-center gap-2">
-              <Wand2 className="h-4 w-4 text-indigo-400" aria-hidden="true" />
-              <h3 className="text-base font-semibold text-white">
-                AI-Assisted Short Answers &amp; SOPs ({analysis.allEssays.length})
-              </h3>
+              <Wand2 className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
+              <h2 className="text-base font-bold text-[#0F2744]">
+                AI-Drafted Short Answers &amp; SOPs ({analysis.allEssays.length})
+              </h2>
             </div>
             <button
               type="button"
@@ -532,7 +539,7 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
                   setDraftingAll(false);
                 }
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/20 px-3 py-1.5 text-xs font-semibold text-indigo-200 transition hover:bg-indigo-500/30 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] transition hover:bg-blue-100 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               {draftingAll ? 'Drafting All…' : 'Draft All Essays with EduBridge AI'}
@@ -552,20 +559,20 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
               return (
                 <div
                   key={key}
-                  className="rounded-xl border border-slate-800 bg-slate-950/70 p-4"
+                  className="rounded-xl border border-slate-200 bg-slate-50/70 p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <div className="text-xs font-semibold text-indigo-300">
+                      <div className="text-xs font-semibold text-[#1D4ED8]">
                         {scholarship.name}
                       </div>
                       <label
                         htmlFor={`essay-${key}`}
-                        className="mt-0.5 block text-sm font-semibold text-white"
+                        className="mt-0.5 block text-sm font-bold text-[#0F2744]"
                       >
                         {requirement.label}
                       </label>
-                      <p className="text-xs text-slate-400">{requirement.description}</p>
+                      <p className="text-xs text-slate-600">{requirement.description}</p>
                     </div>
                     <button
                       type="button"
@@ -578,7 +585,7 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
                           setDraftingKey(null);
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs font-medium text-indigo-200 hover:bg-indigo-500/25 disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-50 disabled:opacity-50"
                     >
                       <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
                       {draftingKey === key ? 'Drafting…' : 'AI Draft'}
@@ -605,17 +612,17 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
                         },
                       })
                     }
-                    placeholder={`Write ${minW}–${maxW} words or click "AI Draft" to generate a grounded response you can edit…`}
-                    className="mt-3 w-full rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm leading-relaxed text-slate-100 placeholder-slate-500 focus:border-indigo-400 focus:outline-none"
+                    placeholder={`Write ${minW}–${maxW} words or click "AI Draft" to generate an editable response grounded in your profile…`}
+                    className="mt-3 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm leading-relaxed text-slate-900 placeholder:text-slate-400 focus:border-[#1D4ED8] focus:outline-none"
                   />
 
                   <div className="mt-1.5 flex items-center justify-between text-xs">
-                    <span className="text-slate-400">
+                    <span className="text-slate-500">
                       {entry?.aiDrafted
                         ? `Drafted via ${entry.aiSource === 'gemini' ? 'Google Gemini API' : 'EduBridge Grounded AI'} (editable)`
                         : 'Student-authored'}
                     </span>
-                    <span className={wordsOk ? 'text-emerald-400' : 'text-amber-300'}>
+                    <span className={`font-mono tabular-nums ${wordsOk ? 'text-emerald-700 font-semibold' : 'text-amber-700'}`}>
                       {wc} words (target: {minW}–{maxW})
                     </span>
                   </div>
@@ -627,19 +634,19 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
       )}
 
       {/* Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
-        <p className="text-xs text-slate-300">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+        <p className="text-xs text-slate-600">
           {analysis.allReady
-            ? 'All scholarship-specific items are complete. Ready for autonomous portal execution!'
-            : 'Complete all remaining fields & essays above to unlock autonomous portal execution.'}
+            ? 'All scholarship-specific items are satisfied. Launch the Autonomous Multi-Application Agent below.'
+            : 'Complete all remaining fields, extra docs, and essays above to launch autonomous submission.'}
         </p>
         <button
           type="button"
           disabled={!analysis.allReady}
           onClick={onProceedToExecution}
-          className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition hover:bg-indigo-500 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50"
         >
-          Launch Autonomous Auto-Apply Agent
+          Launch Autonomous Multi-Application Agent
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>

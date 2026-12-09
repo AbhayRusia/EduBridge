@@ -1,10 +1,14 @@
 import type {
   BatchSelectionResult,
   CollectedGapData,
+  DashboardApplicationStatus,
   GapRequirement,
   InterviewPrepPackage,
   PreparedApplication,
+  RenewalRecord,
   Scholarship,
+  StudentAccountSession,
+  StudentApplicationRecord,
   StudentProfile,
 } from '../types/edubridge';
 import type {
@@ -20,10 +24,12 @@ import {
 } from '../core/executionAgent';
 import { generateGroundedInterviewPrep } from '../core/interviewEngine';
 
-async function postJson<T>(url: string, body: unknown): Promise<T> {
+async function postJson<T>(url: string, body: unknown, token?: string): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(body),
   });
   if (!res.ok) {
@@ -135,6 +141,117 @@ export async function fetchInterviewPrepPackage(
   }
 }
 
+export async function registerStudent(payload: {
+  email: string;
+  password: string;
+  profile: StudentProfile;
+  gapData: CollectedGapData;
+}): Promise<StudentAccountSession & { applications: StudentApplicationRecord[] }> {
+  return postJson<StudentAccountSession & { applications: StudentApplicationRecord[] }>(
+    '/api/auth/register',
+    payload
+  );
+}
+
+export async function loginStudent(
+  email: string,
+  password: string
+): Promise<StudentAccountSession & { applications: StudentApplicationRecord[] }> {
+  return postJson<StudentAccountSession & { applications: StudentApplicationRecord[] }>(
+    '/api/auth/login',
+    { email, password }
+  );
+}
+
+export async function demoLoginStudent(
+  presetId?: string
+): Promise<StudentAccountSession & { applications: StudentApplicationRecord[] }> {
+  return postJson<StudentAccountSession & { applications: StudentApplicationRecord[] }>(
+    '/api/auth/demo-login',
+    { presetId }
+  );
+}
+
+export async function logoutStudent(token: string): Promise<void> {
+  await postJson('/api/auth/logout', {}, token).catch(() => {});
+}
+
+export async function saveStudentProfileRemote(
+  token: string,
+  profile: StudentProfile,
+  gapData: CollectedGapData
+): Promise<void> {
+  const res = await fetch('/api/student/profile', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ profile, gapData }),
+  });
+  if (!res.ok) {
+    throw new Error(`Failed to save profile (${res.status})`);
+  }
+}
+
+export async function persistStudentApplications(
+  token: string,
+  applications: Array<{
+    scholarshipId: string;
+    scholarshipName: string;
+    provider: string;
+    awardAmountINR: number;
+    awardLabel: string;
+    trackingId: string;
+    status: DashboardApplicationStatus;
+    pipelineStage: StudentApplicationRecord['pipelineStage'];
+    activeRoundNumber: number;
+    interviewWindowLabel: string;
+    nextRenewalDate: string | null;
+    mappedPayload: Record<string, string>;
+    attachedDocs: Array<{ label: string; fileName: string; source: string }>;
+    agentLogs: Array<{ timestamp: string; title: string; detail: string }>;
+    renewal: RenewalRecord | null;
+    submittedAt: string;
+  }>
+): Promise<StudentApplicationRecord[]> {
+  const res = await postJson<{ applications: StudentApplicationRecord[] }>(
+    '/api/student/applications',
+    { applications },
+    token
+  );
+  return res.applications;
+}
+
+export async function patchStudentApplication(
+  token: string,
+  applicationId: string,
+  patch: {
+    status?: DashboardApplicationStatus;
+    pipelineStage?: StudentApplicationRecord['pipelineStage'];
+    activeRoundNumber?: number;
+    interviewWindowLabel?: string;
+    nextRenewalDate?: string | null;
+    renewal?: RenewalRecord | null;
+    appendLog?: { timestamp: string; title: string; detail: string };
+  }
+): Promise<StudentApplicationRecord> {
+  const res = await fetch(`/api/student/applications/${encodeURIComponent(applicationId)}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) {
+    const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(errBody.error || `Failed to update application (${res.status})`);
+  }
+  const data = (await res.json()) as { application: StudentApplicationRecord };
+  return data.application;
+}
+
 export async function fetchDbScholarships(params?: {
   status?: DbScholarshipStatus;
   search?: string;
@@ -185,4 +302,5 @@ export async function refreshDbScholarship(
   const data = (await res.json()) as { record: DbScholarshipRecord };
   return data.record;
 }
+
 

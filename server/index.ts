@@ -28,9 +28,23 @@ import {
   type InsertScholarshipInput,
   type RefreshScholarshipInput,
 } from './db/scholarshipDb';
+import {
+  deleteSessionToken,
+  getStudentBySessionToken,
+  listStudentApplications,
+  loginDemoStudentAccount,
+  loginStudentAccount,
+  registerStudentAccount,
+  updateStudentApplicationRecord,
+  updateStudentProfileData,
+  upsertStudentApplications,
+} from './db/studentAuthDb';
 import type {
   CollectedGapData,
+  DashboardApplicationStatus,
   PreparedApplication,
+  RenewalRecord,
+  StudentApplicationRecord,
   StudentProfile,
 } from '../src/types/edubridge';
 import type { DbScholarshipStatus, StudentQueryCriteria } from '../src/types/scholarshipDb';
@@ -237,6 +251,180 @@ export function createApp(options?: { db?: DatabaseSync }) {
       roundNumber
     );
     res.json({ prepPackage: pkg });
+  });
+
+  // =========================================================================
+  // Student Auth, Sessions & Persistent Applications (SQLite-Backed)
+  // =========================================================================
+  const extractBearer = (authHeader?: string): string => {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) return '';
+    return authHeader.slice(7).trim();
+  };
+
+  app.post('/api/auth/register', (req, res) => {
+    const db = getDb();
+    const { email, password, profile, gapData } = (req.body || {}) as {
+      email?: string;
+      password?: string;
+      profile?: StudentProfile;
+      gapData?: CollectedGapData;
+    };
+    if (!email || !password || !profile) {
+      res.status(400).json({ error: 'email, password, and student profile are required.' });
+      return;
+    }
+    try {
+      const session = registerStudentAccount(db, { email, password, profile, gapData });
+      res.status(201).json({
+        ...session,
+        applications: listStudentApplications(db, session.student.id),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Unable to register student account.',
+      });
+    }
+  });
+
+  app.post('/api/auth/login', (req, res) => {
+    const db = getDb();
+    const { email, password } = (req.body || {}) as { email?: string; password?: string };
+    if (!email || !password) {
+      res.status(400).json({ error: 'Email and password are required.' });
+      return;
+    }
+    try {
+      const session = loginStudentAccount(db, email, password);
+      res.json({
+        ...session,
+        applications: listStudentApplications(db, session.student.id),
+      });
+    } catch (err) {
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Invalid email or password.',
+      });
+    }
+  });
+
+  app.post('/api/auth/demo-login', (req, res) => {
+    const db = getDb();
+    const presetId = typeof req.body?.presetId === 'string' ? req.body.presetId : undefined;
+    try {
+      const session = loginDemoStudentAccount(db, presetId);
+      res.json({
+        ...session,
+        applications: listStudentApplications(db, session.student.id),
+      });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Demo login failed.',
+      });
+    }
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    const token = extractBearer(req.headers.authorization);
+    if (token) {
+      deleteSessionToken(getDb(), token);
+    }
+    res.json({ ok: true });
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    const db = getDb();
+    const token = extractBearer(req.headers.authorization);
+    const student = getStudentBySessionToken(db, token);
+    if (!student) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    res.json({
+      student,
+      applications: listStudentApplications(db, student.id),
+    });
+  });
+
+  app.put('/api/student/profile', (req, res) => {
+    const db = getDb();
+    const token = extractBearer(req.headers.authorization);
+    const student = getStudentBySessionToken(db, token);
+    if (!student) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const { profile, gapData } = (req.body || {}) as {
+      profile?: StudentProfile;
+      gapData?: CollectedGapData;
+    };
+    if (!profile) {
+      res.status(400).json({ error: 'profile is required.' });
+      return;
+    }
+    const updated = updateStudentProfileData(db, student.id, profile, gapData);
+    res.json({ student: updated });
+  });
+
+  app.get('/api/student/applications', (req, res) => {
+    const db = getDb();
+    const token = extractBearer(req.headers.authorization);
+    const student = getStudentBySessionToken(db, token);
+    if (!student) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    res.json({ applications: listStudentApplications(db, student.id) });
+  });
+
+  app.post('/api/student/applications', (req, res) => {
+    const db = getDb();
+    const token = extractBearer(req.headers.authorization);
+    const student = getStudentBySessionToken(db, token);
+    if (!student) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const apps = req.body?.applications as Array<{
+      scholarshipId: string;
+      scholarshipName: string;
+      provider: string;
+      awardAmountINR: number;
+      awardLabel: string;
+      trackingId: string;
+      status?: DashboardApplicationStatus;
+      pipelineStage?: StudentApplicationRecord['pipelineStage'];
+      activeRoundNumber?: number;
+      interviewWindowLabel?: string;
+      nextRenewalDate?: string | null;
+      mappedPayload: Record<string, string>;
+      attachedDocs: Array<{ label: string; fileName: string; source: string }>;
+      agentLogs: Array<{ timestamp: string; title: string; detail: string }>;
+      renewal?: RenewalRecord | null;
+      submittedAt?: string;
+    }>;
+    if (!Array.isArray(apps) || apps.length === 0) {
+      res.status(400).json({ error: 'applications array is required.' });
+      return;
+    }
+    const saved = upsertStudentApplications(db, student.id, apps);
+    res.status(201).json({ applications: saved });
+  });
+
+  app.patch('/api/student/applications/:id', (req, res) => {
+    const db = getDb();
+    const token = extractBearer(req.headers.authorization);
+    const student = getStudentBySessionToken(db, token);
+    if (!student) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    try {
+      const updated = updateStudentApplicationRecord(db, student.id, req.params.id, req.body || {});
+      res.json({ application: updated });
+    } catch (err) {
+      res.status(404).json({
+        error: err instanceof Error ? err.message : 'Application not found.',
+      });
+    }
   });
 
   // Serve production build only in production mode

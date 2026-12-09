@@ -6,11 +6,31 @@ import App from '../src/App';
 import { createApp } from '../server/index';
 import { openScholarshipDb } from '../server/db/scholarshipDb';
 
+function normalizeHeaders(headersInit?: HeadersInit): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!headersInit) return out;
+  if (headersInit instanceof Headers) {
+    headersInit.forEach((v, k) => {
+      out[k.toLowerCase()] = v;
+    });
+  } else if (Array.isArray(headersInit)) {
+    for (const [k, v] of headersInit) {
+      out[k.toLowerCase()] = v;
+    }
+  } else {
+    for (const [k, v] of Object.entries(headersInit)) {
+      if (v !== undefined) out[k.toLowerCase()] = String(v);
+    }
+  }
+  return out;
+}
+
 function invokeExpress(
   app: ReturnType<typeof createApp>,
   method: string,
   url: string,
-  body?: unknown
+  body?: unknown,
+  extraHeaders?: Record<string, string>
 ): Promise<{ status: number; jsonText: string }> {
   return new Promise((resolve) => {
     const raw = body !== undefined ? JSON.stringify(body) : '';
@@ -21,6 +41,7 @@ function invokeExpress(
       headers: {
         'content-type': 'application/json',
         'content-length': String(Buffer.byteLength(raw)),
+        ...(extraHeaders || {}),
       },
       socket: {},
       connection: {},
@@ -71,10 +92,12 @@ function invokeExpress(
   });
 }
 
-describe('EduBridge End-to-End 6-Stage UI Workflow (SQLite-Backed)', () => {
+describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
   let db: ReturnType<typeof openScholarshipDb>;
 
   beforeEach(() => {
+    window.history.pushState({}, '', '/');
+    window.scrollTo = vi.fn();
     db = openScholarshipDb({ dbPath: ':memory:', seedIfEmpty: true });
     const expressApp = createApp({ db });
 
@@ -82,7 +105,14 @@ describe('EduBridge End-to-End 6-Stage UI Workflow (SQLite-Backed)', () => {
       const urlStr = typeof input === 'string' ? input : input.toString();
       const method = init?.method || 'GET';
       const parsedBody = init?.body ? JSON.parse(String(init.body)) : undefined;
-      const { status, jsonText } = await invokeExpress(expressApp, method, urlStr, parsedBody);
+      const reqHeaders = normalizeHeaders(init?.headers);
+      const { status, jsonText } = await invokeExpress(
+        expressApp,
+        method,
+        urlStr,
+        parsedBody,
+        reqHeaders
+      );
       return new Response(jsonText, {
         status,
         headers: { 'Content-Type': 'application/json' },
@@ -95,31 +125,49 @@ describe('EduBridge End-to-End 6-Stage UI Workflow (SQLite-Backed)', () => {
     db.close();
   });
 
-  it('completes onboarding -> SQLite matching -> gap collection -> approval gate -> interview -> renewal', async () => {
+  it('completes Page 1 directory -> Page 2 registration -> Page 3 recommendations -> Page 4 gaps & approval -> Page 5 dashboard', async () => {
     render(<App />);
 
-    // Stage 1: Sample profile loaded by default (Aarav Sharma)
-    expect(screen.getByDisplayValue('Aarav Sharma')).toBeInTheDocument();
+    // Page 1: Landing & Directory
+    expect(
+      screen.getByRole('heading', { name: /Verified Scholarship Directory/i })
+    ).toBeInTheDocument();
 
-    // Proceed to Stage 2 (queries /api/agent/match backed by SQLite)
+    fireEvent.click(screen.getByRole('button', { name: /Register Now/i }));
+
+    // Page 2: Multi-step Onboarding
+    expect(
+      screen.getByRole('heading', { name: /Register Once/i })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Auto-Fill Aarav/i }));
+    fireEvent.change(screen.getByLabelText(/Email Address/i), {
+      target: { value: 'aarav.new@college.edu.in' },
+    });
+    fireEvent.change(screen.getByLabelText(/Account Password/i), {
+      target: { value: 'StudentPass2026' },
+    });
+
+    // Jump to Step 3 and submit
+    fireEvent.click(screen.getByRole('button', { name: /Step 3: 5 Core Document Cards/i }));
     fireEvent.click(
-      screen.getByRole('button', { name: /Save Profile & Run Autonomous Matching/i })
+      screen.getByRole('button', { name: /Create Account & Find Eligible Scholarships/i })
     );
 
+    // Page 3: Eligible Scholarship Recommendations
     await waitFor(() => {
-      expect(screen.getByText(/Found \d+ Eligible Scholarships/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Eligible Scholarships Found for Your Profile/i)
+      ).toBeInTheDocument();
     });
     expect(screen.getByText(/SQLite Verification Gate:/i)).toBeInTheDocument();
 
-    // Proceed to Stage 3
-    fireEvent.click(
-      screen.getByRole('button', { name: /Collect Missing Scholarship-Specific Items/i })
-    );
-    expect(
-      screen.getByText(/Only Collect Missing & Scholarship-Specific Items/i)
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to Gap Collector/i }));
 
-    // Quick-fill shared gap fields and AI-draft essays if any are present
+    // Page 4: Gap Collector
+    expect(
+      screen.getByText(/Collect Only Missing Items Across/i)
+    ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: /Quick-Fill Shared Gap Fields & Docs/i })
     );
@@ -132,20 +180,17 @@ describe('EduBridge End-to-End 6-Stage UI Workflow (SQLite-Backed)', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('button', { name: /Launch Autonomous Auto-Apply Agent/i })
+        screen.getByRole('button', { name: /Launch Autonomous Multi-Application Agent/i })
       ).not.toBeDisabled();
     });
 
-    // Proceed to Stage 4
     fireEvent.click(
-      screen.getByRole('button', { name: /Launch Autonomous Auto-Apply Agent/i })
+      screen.getByRole('button', { name: /Launch Autonomous Multi-Application Agent/i })
     );
-
     fireEvent.click(
       screen.getByRole('button', { name: /Run Autonomous Auto-Apply Agent/i })
     );
 
-    // Wait for preparation & Human Approval Gate
     await waitFor(
       () => {
         expect(screen.getByText(/Human Approval Gate Active/i)).toBeInTheDocument();
@@ -153,7 +198,6 @@ describe('EduBridge End-to-End 6-Stage UI Workflow (SQLite-Backed)', () => {
       { timeout: 5000 }
     );
 
-    // Check declarations and approve all
     const checkboxes = screen.getAllByRole('checkbox', {
       name: /I have reviewed the mapped fields/i,
     });
@@ -167,36 +211,56 @@ describe('EduBridge End-to-End 6-Stage UI Workflow (SQLite-Backed)', () => {
       expect(screen.getAllByText(/EB-2026-/i).length).toBeGreaterThanOrEqual(1);
     });
 
-    // Proceed to Stage 5 Interview Hub
-    fireEvent.click(
-      screen.getByRole('button', { name: /Open Multi-Round Interview Prep Hub/i })
-    );
+    // Navigate to Page 5 Student Dashboard
+    fireEvent.click(screen.getByRole('button', { name: /Open My Student Dashboard/i }));
+
     await waitFor(() => {
-      expect(screen.getByText(/Interview Prep Hub/i)).toBeInTheDocument();
+      expect(screen.getByText(/Welcome back, Aarav Sharma/i)).toBeInTheDocument();
+      expect(screen.getByText(/My Applied Scholarships/i)).toBeInTheDocument();
+    });
+  }, 15000);
+
+  it('supports Demo Quick-Login into Page 5 Dashboard with Interview Co-Pilot and Year-2 Renewal Simulation', async () => {
+    render(<App />);
+
+    // Click Demo Quick-Login on Page 1
+    fireEvent.click(screen.getByRole('button', { name: /Aarav Sharma \(OBC\)/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Welcome back, Aarav Sharma/i)).toBeInTheDocument();
     });
 
-    // Switch to Clarity MCQs tab
+    // All 4 statuses visible in the table
+    expect(screen.getAllByText('Under Process').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Interview Scheduled').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Awarded').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Rejected').length).toBeGreaterThanOrEqual(1);
+
+    // Pending interview alert banner + Clarity MCQs tab unlocked
+    expect(screen.getByText(/Pending Interview Alert:/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Clarity MCQs/i }));
     await waitFor(() => {
       expect(screen.getByText(/Test factual recall/i)).toBeInTheDocument();
     });
 
-    // Mark Awarded -> Open Stage 6 Renewal Tracker
-    const awardButtons = screen.getAllByRole('button', {
-      name: /Mark Awarded → Renewal/i,
-    });
-    fireEvent.click(awardButtons[0]);
+    // Select Awarded row to inspect Next-Year Renewal Tracker
+    const openDetailButtons = screen.getAllByRole('button', { name: /Open Detail/i });
+    const awardedBtn = openDetailButtons.find((btn) =>
+      btn.closest('tr')?.textContent?.includes('Awarded')
+    );
+    expect(awardedBtn).toBeTruthy();
+    fireEvent.click(awardedBtn!);
 
     await waitFor(() => {
-      expect(
-        screen.getByText(/Protect Your Award Across Every Academic Year/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Next-Year Renewal Date:/i)).toBeInTheDocument();
     });
 
-    // Advance timeline to trigger urgent/open renewal notification
     fireEvent.click(
-      screen.getByRole('button', { name: /Simulate Next Academic Year/i })
+      screen.getByRole('button', { name: /Simulate Next Year Renewal Window/i })
     );
-    expect(screen.getByText(/Upcoming Renewal Alert/i)).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText(/Upcoming Renewal Alert/i)).toBeInTheDocument();
+    });
   }, 15000);
 });

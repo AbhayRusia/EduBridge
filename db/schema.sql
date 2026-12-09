@@ -244,3 +244,57 @@ CREATE INDEX IF NOT EXISTS idx_sources_scholarship_official
 
 CREATE INDEX IF NOT EXISTS idx_docs_scholarship
   ON required_documents (scholarship_id, is_mandatory);
+
+-- ============================================================================
+-- 5. Student Accounts, Sessions & Persistent Applications
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS student_accounts (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  is_demo INTEGER NOT NULL DEFAULT 0 CHECK (is_demo IN (0, 1)),
+  profile_json TEXT NOT NULL,
+  gap_data_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS student_sessions (
+  token_hash TEXT PRIMARY KEY,
+  student_id TEXT NOT NULL REFERENCES student_accounts(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS student_applications (
+  id TEXT PRIMARY KEY,
+  student_id TEXT NOT NULL REFERENCES student_accounts(id) ON DELETE CASCADE,
+  scholarship_id TEXT NOT NULL,
+  scholarship_name TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  award_amount_inr NUMERIC(12, 2) NOT NULL DEFAULT 0,
+  award_label TEXT NOT NULL,
+  tracking_id TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (
+    status IN ('Under Process', 'Interview Scheduled', 'Awarded', 'Rejected')
+  ),
+  pipeline_stage TEXT NOT NULL,
+  active_round_number INTEGER NOT NULL DEFAULT 1,
+  interview_window_label TEXT NOT NULL,
+  next_renewal_date TEXT,
+  mapped_payload_json TEXT NOT NULL,
+  attached_docs_json TEXT NOT NULL,
+  agent_logs_json TEXT NOT NULL,
+  renewal_json TEXT,
+  submitted_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (student_id, scholarship_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_sessions_student
+  ON student_sessions (student_id, expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_student_apps_student
+  ON student_applications (student_id, status);
+
