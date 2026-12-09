@@ -452,19 +452,38 @@ if (isMainModule) {
   const app = createApp();
 
   const start = async () => {
+    let viteServer: { close: () => Promise<void> } | null = null;
     if (process.env.NODE_ENV !== 'production') {
       const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
-        server: { middlewareMode: true, hmr: false },
+        server: { middlewareMode: true, hmr: false, ws: false },
         appType: 'spa',
       });
+      viteServer = vite;
       app.use(vite.middlewares);
     }
 
-    app.listen(port, '0.0.0.0', () => {
+    const httpServer = app.listen(port, '0.0.0.0', () => {
       console.log(
         `[EduBridge API] Listening on http://0.0.0.0:${port} (Gemini configured: ${isGeminiConfigured()})`
       );
+    });
+
+    httpServer.on('error', (err: NodeJS.ErrnoException) => {
+      if (err.code === 'EADDRINUSE') {
+        console.error(
+          `\n[EduBridge] Port ${port} is already in use by another running server.\n` +
+            `• Option 1: Open http://localhost:${port} if EduBridge is already running.\n` +
+            `• Option 2 (Windows PowerShell): Stop the old server with:\n` +
+            `    Get-NetTCPConnection -LocalPort ${port} | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }\n` +
+            `• Option 3: Run on a different port temporarily:\n` +
+            `    $env:PORT=3001; npm run dev   (PowerShell)\n` +
+            `    PORT=3001 npm run dev         (macOS / Linux)\n`
+        );
+        Promise.resolve(viteServer?.close()).finally(() => process.exit(1));
+        return;
+      }
+      throw err;
     });
   };
 
