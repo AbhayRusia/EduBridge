@@ -22,7 +22,7 @@ const STAGE_LABELS: Record<WorkflowStage, string> = {
   1: 'Profile Setup',
   2: 'Finding Matches',
   3: 'Extra Details',
-  4: 'Review & Submit',
+  4: 'Prepare & Open Portal',
   5: 'My Dashboard',
   6: 'Renewal & Awards',
 };

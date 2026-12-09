@@ -18,10 +18,7 @@ import type {
   StudentQueryCriteria,
 } from '../types/scholarshipDb';
 import { generateGroundedSopDraft } from '../core/gapEngine';
-import {
-  prepareAndValidateForPortal,
-  submitApprovedPortalApplication,
-} from '../core/executionAgent';
+import { prepareAndValidateForPortal } from '../core/executionAgent';
 import { generateGroundedInterviewPrep } from '../core/interviewEngine';
 
 async function postJson<T>(url: string, body: unknown, token?: string): Promise<T> {
@@ -89,7 +86,7 @@ export async function draftSopAnswer(
   }
 }
 
-export async function prepareSandboxApplication(
+export async function prepareApplicationPack(
   profile: StudentProfile,
   scholarship: Scholarship,
   gapData: CollectedGapData
@@ -103,19 +100,6 @@ export async function prepareSandboxApplication(
     return res.prepared;
   } catch {
     return prepareAndValidateForPortal(profile, scholarship, gapData);
-  }
-}
-
-export async function submitSandboxApplication(
-  prepared: PreparedApplication
-): Promise<PreparedApplication> {
-  try {
-    const res = await postJson<{ submitted: PreparedApplication }>('/api/portal/submit', {
-      prepared,
-    });
-    return res.submitted;
-  } catch {
-    return submitApprovedPortalApplication(prepared);
   }
 }
 
@@ -218,7 +202,7 @@ export async function persistStudentApplications(
     provider: string;
     awardAmountINR: number;
     awardLabel: string;
-    trackingId: string;
+    trackingId?: string;
     status: DashboardApplicationStatus;
     pipelineStage: StudentApplicationRecord['pipelineStage'];
     activeRoundNumber: number;

@@ -101,12 +101,12 @@ export function openScholarshipDb(options: OpenDbOptions = {}): DatabaseSync {
      WHERE verification_notes LIKE '%aicte-india.org%'`
   ).run();
 
-  // Idempotent migration: upgrade legacy student_applications CHECK constraint
+  // Idempotent migration: upgrade legacy student_applications CHECK constraint & status names
   const appTableMeta = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'student_applications'`)
     .get() as { sql?: string } | undefined;
 
-  if (appTableMeta?.sql && !appTableMeta.sql.includes('Status not confirmed')) {
+  if (appTableMeta?.sql && !appTableMeta.sql.includes('Preparing application')) {
     db.exec('PRAGMA foreign_keys = OFF;');
     db.exec('BEGIN;');
     try {
@@ -122,15 +122,16 @@ export function openScholarshipDb(options: OpenDbOptions = {}): DatabaseSync {
           tracking_id TEXT NOT NULL,
           status TEXT NOT NULL CHECK (
             status IN (
-              'Submitted',
-              'Document Verification',
-              'Under Review',
-              'Decision Pending',
+              'Preparing application',
+              'Ready to apply',
+              'Opened official application page',
               'Status not confirmed',
-              'Under Process',
-              'Interview Scheduled',
-              'Awarded',
-              'Rejected'
+              'Document Verification (Self-Reported)',
+              'Under Review (Self-Reported)',
+              'Interview Scheduled (Self-Reported)',
+              'Decision Pending (Self-Reported)',
+              'Awarded (Self-Reported)',
+              'Not Selected (Self-Reported)'
             )
           ),
           pipeline_stage TEXT NOT NULL,
@@ -145,7 +146,48 @@ export function openScholarshipDb(options: OpenDbOptions = {}): DatabaseSync {
           updated_at TEXT NOT NULL,
           UNIQUE (student_id, scholarship_id)
         );
-        INSERT INTO student_applications_new SELECT * FROM student_applications;
+        INSERT INTO student_applications_new
+        SELECT
+          id,
+          student_id,
+          scholarship_id,
+          scholarship_name,
+          provider,
+          award_amount_inr,
+          award_label,
+          '',
+          CASE status
+            WHEN 'Submitted' THEN 'Status not confirmed'
+            WHEN 'Under Process' THEN 'Status not confirmed'
+            WHEN 'Document Verification' THEN 'Document Verification (Self-Reported)'
+            WHEN 'Under Review' THEN 'Under Review (Self-Reported)'
+            WHEN 'Decision Pending' THEN 'Decision Pending (Self-Reported)'
+            WHEN 'Interview Scheduled' THEN 'Interview Scheduled (Self-Reported)'
+            WHEN 'Awarded' THEN 'Awarded (Self-Reported)'
+            WHEN 'Rejected' THEN 'Not Selected (Self-Reported)'
+            ELSE 'Status not confirmed'
+          END,
+          CASE status
+            WHEN 'Submitted' THEN 'Status not confirmed'
+            WHEN 'Under Process' THEN 'Status not confirmed'
+            WHEN 'Document Verification' THEN 'Document Verification (Self-Reported)'
+            WHEN 'Under Review' THEN 'Under Review (Self-Reported)'
+            WHEN 'Decision Pending' THEN 'Decision Pending (Self-Reported)'
+            WHEN 'Interview Scheduled' THEN 'Interview Scheduled (Self-Reported)'
+            WHEN 'Awarded' THEN 'Awarded (Self-Reported)'
+            WHEN 'Rejected' THEN 'Not Selected (Self-Reported)'
+            ELSE 'Status not confirmed'
+          END,
+          active_round_number,
+          interview_window_label,
+          next_renewal_date,
+          mapped_payload_json,
+          attached_docs_json,
+          agent_logs_json,
+          renewal_json,
+          submitted_at,
+          updated_at
+        FROM student_applications;
         DROP TABLE student_applications;
         ALTER TABLE student_applications_new RENAME TO student_applications;
         CREATE INDEX IF NOT EXISTS idx_student_apps_student ON student_applications (student_id, status);
@@ -159,9 +201,12 @@ export function openScholarshipDb(options: OpenDbOptions = {}): DatabaseSync {
     db.exec('PRAGMA foreign_keys = ON;');
   }
 
-  // Idempotent sanitization: non-interview scholarships must never remain marked Interview Scheduled
+  // Idempotent sanitization: non-interview scholarships must never remain marked Interview Scheduled (Self-Reported)
   const scheduledRows = db
-    .prepare(`SELECT id, scholarship_id FROM student_applications WHERE status = 'Interview Scheduled'`)
+    .prepare(
+      `SELECT id, scholarship_id FROM student_applications
+       WHERE status IN ('Interview Scheduled', 'Interview Scheduled (Self-Reported)')`
+    )
     .all() as Array<{ id: string; scholarship_id: string }>;
 
   if (scheduledRows.length > 0) {

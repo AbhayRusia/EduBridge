@@ -163,11 +163,11 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
     });
     expect(screen.getByText(/SQLite Verification Gate:/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Proceed to Gap Collector/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Collect Missing Details & Checklists/i }));
 
-    // Page 4: Gap Collector
+    // Page 4: Application Preparation & Document Checklist
     expect(
-      screen.getByText(/Collect Only Missing Items Across/i)
+      screen.getByText(/Prepare Missing Details Across/i)
     ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: /Quick-Fill Shared Gap Fields & Docs/i })
@@ -181,35 +181,43 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByRole('button', { name: /Launch Autonomous Multi-Application Agent/i })
+        screen.getByRole('button', { name: /Review Prepared Packs & Official Portals/i })
       ).not.toBeDisabled();
     });
 
     fireEvent.click(
-      screen.getByRole('button', { name: /Launch Autonomous Multi-Application Agent/i })
-    );
-    fireEvent.click(
-      screen.getByRole('button', { name: /Run Autonomous Auto-Apply Agent/i })
+      screen.getByRole('button', { name: /Review Prepared Packs & Official Portals/i })
     );
 
+    // Preparation Summary & Official Portals view (no Auto-Apply or Approve & Submit)
     await waitFor(
       () => {
-        expect(screen.getByText(/Human Approval Gate Active/i)).toBeInTheDocument();
+        expect(
+          screen.getByText(/Review Your Prepared Details & Apply on Official Websites/i)
+        ).toBeInTheDocument();
+        expect(screen.getAllByText('Ready to apply').length).toBeGreaterThanOrEqual(1);
       },
       { timeout: 5000 }
     );
+    expect(
+      screen.getByText(/EduBridge does not upload your data to or submit applications/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Approve & Submit/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/EB-2026-/i)).not.toBeInTheDocument();
 
-    const checkboxes = screen.getAllByRole('checkbox', {
-      name: /I have reviewed the mapped fields/i,
+    // Clicking Open Official Application Page links externally and transitions status cleanly
+    const openOfficialLinks = screen.getAllByRole('link', {
+      name: /Open Official Application Page/i,
     });
-    checkboxes.forEach((cb) => fireEvent.click(cb));
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /Approve & Submit All Reviewed/i })
-    );
+    expect(openOfficialLinks.length).toBeGreaterThanOrEqual(1);
+    expect(openOfficialLinks[0]).toHaveAttribute('target', '_blank');
+    expect(openOfficialLinks[0]).toHaveAttribute('rel', expect.stringContaining('noopener'));
+    fireEvent.click(openOfficialLinks[0]);
 
     await waitFor(() => {
-      expect(screen.getAllByText(/EB-2026-/i).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Opened official application page').length).toBeGreaterThanOrEqual(
+        1
+      );
     });
 
     // Navigate to Page 5 Student Dashboard
@@ -217,54 +225,58 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Welcome back, Aarav Sharma/i)).toBeInTheDocument();
-      expect(screen.getByText(/My Applied Scholarships/i)).toBeInTheDocument();
+      expect(screen.getByText(/My Scholarship Tracker/i)).toBeInTheDocument();
     });
 
-    // PM-USP must start as Submitted (never Interview Scheduled) and never unlock interview alerts/prep
+    // PM-USP must never show Interview Scheduled or unlock interview alerts/prep
     expect(screen.getByText(/No interview in scheme process/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Pending Interview Alert:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Interview Prep Unlocked/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Interview Prep Co-Pilot/i)).not.toBeInTheDocument();
 
-    // Non-interview stages progress Submitted -> Document Verification -> Under Review -> Decision Pending
-    fireEvent.click(screen.getByRole('button', { name: /Record Stage → Document Verification/i }));
+    // Non-interview self-reported stages progress cleanly
+    fireEvent.click(
+      screen.getByRole('button', { name: /Record Stage → Document Verification \(Self-Reported\)/i })
+    );
     await waitFor(() => {
-      expect(screen.getAllByText('Document Verification').length).toBeGreaterThanOrEqual(1);
+      expect(
+        screen.getAllByText('Document Verification (Self-Reported)').length
+      ).toBeGreaterThanOrEqual(1);
     });
     expect(
       screen.queryByRole('button', { name: /Interview Scheduled/i })
     ).not.toBeInTheDocument();
 
-    // Mark Awarded and Arm Renewal are separate: Arm Renewal appears only AFTER Mark Awarded
-    expect(screen.queryByRole('button', { name: /Arm Renewal/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /^Mark Awarded$/i }));
+    // Mark Awarded (Self-Reported) and Arm Renewal Reminders are separate
+    expect(screen.queryByRole('button', { name: /Arm Renewal Reminders/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Mark Awarded \(Self-Reported\)/i }));
 
     await waitFor(() => {
-      expect(screen.getAllByText('Awarded').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByRole('button', { name: /Arm Renewal/i })).toBeInTheDocument();
+      expect(screen.getAllByText('Awarded (Self-Reported)').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByRole('button', { name: /Arm Renewal Reminders/i })).toBeInTheDocument();
     });
-    expect(screen.queryByText(/Next-Year Renewal Date:/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Target Renewal Reminder Date:/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Arm Renewal/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Arm Renewal Reminders/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Next-Year Renewal Date:/i)).toBeInTheDocument();
+      expect(screen.getByText(/Target Renewal Reminder Date:/i)).toBeInTheDocument();
     });
 
-    // Undo Arm Renewal -> returns to Awarded without renewal tracker
+    // Undo Arm Renewal -> returns to Awarded (Self-Reported) without renewal tracker
     fireEvent.click(screen.getByRole('button', { name: /Undo Arm Renewal/i }));
     await waitFor(() => {
-      expect(screen.queryByText(/Next-Year Renewal Date:/i)).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^Arm Renewal$/i })).toBeInTheDocument();
+      expect(screen.queryByText(/Target Renewal Reminder Date:/i)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Arm Renewal Reminders/i })).toBeInTheDocument();
     });
 
-    // Undo Mark Awarded -> reverts Awarded to Status not confirmed
+    // Undo Mark Awarded -> reverts to Status not confirmed
     fireEvent.click(screen.getByRole('button', { name: /Undo Mark Awarded/i }));
     await waitFor(() => {
       expect(screen.getAllByText('Status not confirmed').length).toBeGreaterThanOrEqual(1);
-      expect(screen.getByRole('button', { name: /^Mark Awarded$/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Mark Awarded \(Self-Reported\)/i })).toBeInTheDocument();
     });
   }, 15000);
 
-  it('supports Demo Quick-Login into Page 5 Dashboard with Interview Co-Pilot, Status Guide, and Year-2 Renewal Simulation', async () => {
+  it('supports Demo Quick-Login into Page 5 Dashboard with Interview Co-Pilot, Status Guide, and Renewal Reminder Preview', async () => {
     render(<App />);
 
     // Click Demo Quick-Login on Page 1
@@ -274,42 +286,48 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
       expect(screen.getByText(/Welcome back, Aarav Sharma/i)).toBeInTheDocument();
     });
 
-    // Seeded statuses visible cleanly: PM-USP is Document Verification, FFE is Interview Scheduled
-    expect(screen.getAllByText('Document Verification').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Interview Scheduled').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Awarded').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Rejected').length).toBeGreaterThanOrEqual(1);
+    // Seeded self-reported statuses visible cleanly: PM-USP is Document Verification (Self-Reported), FFE is Interview Scheduled (Self-Reported)
+    expect(
+      screen.getAllByText('Document Verification (Self-Reported)').length
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText('Interview Scheduled (Self-Reported)').length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Awarded (Self-Reported)').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Not Selected (Self-Reported)').length).toBeGreaterThanOrEqual(1);
 
     // Toggle Button & Status Guide and verify student-friendly explanations
     fireEvent.click(screen.getByRole('button', { name: /Button & Status Guide/i }));
-    expect(screen.getByText(/Inspecting \/ Open Detail:/i)).toBeInTheDocument();
-    expect(screen.getByText(/Arm Renewal:/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Preparing application \/ Ready to apply \/ Opened official application page:/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Arm Renewal Reminders:/i)).toBeInTheDocument();
 
-    // Pending interview alert banner + Clarity MCQs tab unlocked for FFE (interview-enabled)
-    expect(screen.getByText(/Pending Interview Alert:/i)).toBeInTheDocument();
+    // Interview prep alert banner + Clarity MCQs tab unlocked for FFE (interview-enabled)
+    expect(screen.getByText(/Interview Prep Unlocked \(Self-Reported\):/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: /Clarity MCQs/i }));
     await waitFor(() => {
       expect(screen.getByText(/Test factual recall/i)).toBeInTheDocument();
     });
 
-    // Select Awarded row to inspect Next-Year Renewal Tracker
+    // Select Awarded row to inspect Renewal Checklist & Reminders
     const openDetailButtons = screen.getAllByRole('button', { name: /Open Detail/i });
     const awardedBtn = openDetailButtons.find((btn) =>
-      btn.closest('tr')?.textContent?.includes('Awarded')
+      btn.closest('tr')?.textContent?.includes('Awarded (Self-Reported)')
     );
     expect(awardedBtn).toBeTruthy();
     fireEvent.click(awardedBtn!);
 
     await waitFor(() => {
-      expect(screen.getByText(/Next-Year Renewal Date:/i)).toBeInTheDocument();
+      expect(screen.getByText(/Target Renewal Reminder Date:/i)).toBeInTheDocument();
     });
 
     fireEvent.click(
-      screen.getByRole('button', { name: /Simulate Next Year Renewal Window/i })
+      screen.getByRole('button', { name: /Preview Next-Year Reminder Stage/i })
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Upcoming Renewal Alert/i)).toBeInTheDocument();
+      expect(screen.getByText(/Upcoming Renewal Reminder/i)).toBeInTheDocument();
     });
   }, 15000);
 

@@ -276,47 +276,26 @@ export interface PreparedApplication {
   provider: string;
   portalUrl: string;
   awardLabel: string;
-  status:
-    | 'queued'
-    | 'validating'
-    | 'recovered'
-    | 'awaiting_approval'
-    | 'submitted'
-    | 'blocked';
+  status: 'preparing' | 'ready_to_apply' | 'opened_official_page';
+  readyForPortal: boolean;
   mappedPayload: Record<string, string>;
   attachedDocs: Array<{ label: string; fileName: string; source: string }>;
   validationIssuesFound: PortalValidationIssue[];
   autonomousRecoveries: AutonomousRecovery[];
-  humanApproved: boolean;
-  declarationAccepted: boolean;
-  trackingId?: string;
-  submittedAt?: string;
-  portalReceiptHash?: string;
+  openedAt?: string;
 }
 
 export type ApplicationProgressStage =
-  | 'Submitted'
-  | 'Document Verification'
-  | 'Under Review'
-  | 'Interview Scheduled'
-  | 'Decision Pending'
+  | 'Preparing application'
+  | 'Ready to apply'
+  | 'Opened official application page'
   | 'Status not confirmed'
-  | 'Screening Cleared'
-  | 'Round 1 Interview'
-  | 'Round 2 Panel'
-  | 'Awarded';
-
-export interface ApplicationTrackRecord {
-  scholarshipId: string;
-  scholarshipName: string;
-  provider: string;
-  awardAmountINR: number;
-  trackingId: string;
-  submittedAt: string;
-  currentStage: ApplicationProgressStage;
-  activeRoundNumber: number;
-  interviewWindowLabel: string;
-}
+  | 'Document Verification (Self-Reported)'
+  | 'Under Review (Self-Reported)'
+  | 'Interview Scheduled (Self-Reported)'
+  | 'Decision Pending (Self-Reported)'
+  | 'Awarded (Self-Reported)'
+  | 'Not Selected (Self-Reported)';
 
 export interface VideoScene {
   sceneNumber: number;
@@ -381,7 +360,6 @@ export interface RenewalRecord {
   eligibilityStatus: 'eligible' | 'needs_review' | 'ineligible';
   agentGuidance: string[];
   renewalSubmitted: boolean;
-  renewalTrackingId?: string;
 }
 
 export type AgentLogType =
@@ -412,15 +390,16 @@ export type AppRoutePath =
   | '/catalog';
 
 export type DashboardApplicationStatus =
-  | 'Submitted'
-  | 'Document Verification'
-  | 'Under Review'
-  | 'Decision Pending'
+  | 'Preparing application'
+  | 'Ready to apply'
+  | 'Opened official application page'
   | 'Status not confirmed'
-  | 'Under Process'
-  | 'Interview Scheduled'
-  | 'Awarded'
-  | 'Rejected';
+  | 'Document Verification (Self-Reported)'
+  | 'Under Review (Self-Reported)'
+  | 'Interview Scheduled (Self-Reported)'
+  | 'Decision Pending (Self-Reported)'
+  | 'Awarded (Self-Reported)'
+  | 'Not Selected (Self-Reported)';
 
 export interface StudentApplicationRecord {
   id: string;
@@ -431,7 +410,7 @@ export interface StudentApplicationRecord {
   awardLabel: string;
   trackingId: string;
   status: DashboardApplicationStatus;
-  pipelineStage: ApplicationProgressStage | 'Rejected';
+  pipelineStage: ApplicationProgressStage;
   activeRoundNumber: number;
   interviewWindowLabel: string;
   nextRenewalDate: string | null;

@@ -129,7 +129,7 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-10 text-center space-y-4">
         <p className="text-sm text-slate-600">
-          Select at least one eligible scholarship in Recommendations to inspect missing fields and launch autonomous submission.
+          Select at least one eligible scholarship in Recommendations to inspect missing fields and prepare your application checklist.
         </p>
         <button
           type="button"
@@ -150,13 +150,13 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="max-w-2xl">
             <p className="font-mono text-xs font-semibold uppercase tracking-wider text-[#1D4ED8]">
-              Page 4 · Scholarship-Specific Gap &amp; Document Collector
+              Page 4 · Application Preparation &amp; Document Checklist
             </p>
             <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#0F2744]">
-              Collect Only Missing Items Across {selectedScholarships.length} Selected Scholarship(s)
+              Prepare Missing Details Across {selectedScholarships.length} Shortlisted Scholarship(s)
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Your onboarding profile and 5 core documents are already mapped. EduBridge only prompts once for shared banking/fee/institution fields, extra certificates, and editable SOP drafts.
+              Your profile and 5 core documents are already organized here. Complete shared banking/fee/institution fields, extra documents, and editable SOP drafts once, then apply directly on each official portal.
             </p>
           </div>
           <button
@@ -226,7 +226,7 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
               </h2>
             </div>
             <span className="text-xs text-slate-500">
-              Lowercase IFSC or spaces are auto-corrected by the agent
+              Lowercase IFSC or spaces are formatted automatically in your prep summary
             </span>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -637,8 +637,8 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
         <p className="text-xs text-slate-600">
           {analysis.allReady
-            ? 'All scholarship-specific items are satisfied. Launch the Autonomous Multi-Application Agent below.'
-            : 'Complete all remaining fields, extra docs, and essays above to launch autonomous submission.'}
+            ? 'All preparation fields and SOP drafts are ready. Review your formatted summary and open official scholarship portals next.'
+            : 'Complete all remaining fields, extra docs, and essays above to review your prepared application pack and official portal links.'}
         </p>
         <button
           type="button"
@@ -646,7 +646,7 @@ export const Stage3GapCollector: React.FC<Stage3GapCollectorProps> = ({
           onClick={onProceedToExecution}
           className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50"
         >
-          Launch Autonomous Multi-Application Agent
+          Review Prepared Packs &amp; Official Portals
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>

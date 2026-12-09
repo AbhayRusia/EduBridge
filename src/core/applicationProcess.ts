@@ -7,18 +7,22 @@ import type {
 } from '../types/edubridge';
 
 export const NON_INTERVIEW_DEFAULT_STAGES: DashboardApplicationStatus[] = [
-  'Submitted',
-  'Document Verification',
-  'Under Review',
-  'Decision Pending',
+  'Preparing application',
+  'Ready to apply',
+  'Opened official application page',
+  'Document Verification (Self-Reported)',
+  'Under Review (Self-Reported)',
+  'Decision Pending (Self-Reported)',
 ];
 
 export const INTERVIEW_DEFAULT_STAGES: DashboardApplicationStatus[] = [
-  'Submitted',
-  'Document Verification',
-  'Under Review',
-  'Interview Scheduled',
-  'Decision Pending',
+  'Preparing application',
+  'Ready to apply',
+  'Opened official application page',
+  'Document Verification (Self-Reported)',
+  'Under Review (Self-Reported)',
+  'Interview Scheduled (Self-Reported)',
+  'Decision Pending (Self-Reported)',
 ];
 
 export const SCHOLARSHIP_PROCESS_MAP: Record<
@@ -80,7 +84,13 @@ export const SCHOLARSHIP_PROCESS_MAP: Record<
   },
   'reliance-foundation-ug': {
     hasInterview: false,
-    stages: ['Submitted', 'Under Review', 'Decision Pending'],
+    stages: [
+      'Preparing application',
+      'Ready to apply',
+      'Opened official application page',
+      'Under Review (Self-Reported)',
+      'Decision Pending (Self-Reported)',
+    ],
     processSummary: 'Online Aptitude Test & Merit-cum-Means Review (No Interview)',
     interviewRounds: [],
   },
@@ -154,54 +164,52 @@ export function getScholarshipProcessConfig(
   };
 }
 
+export function isInPreparationOrHandoffStatus(status: DashboardApplicationStatus): boolean {
+  return (
+    status === 'Preparing application' ||
+    status === 'Ready to apply' ||
+    status === 'Opened official application page'
+  );
+}
+
 export function isInProgressStatus(status: DashboardApplicationStatus): boolean {
   return (
-    status === 'Submitted' ||
-    status === 'Document Verification' ||
-    status === 'Under Review' ||
-    status === 'Decision Pending' ||
-    status === 'Under Process' ||
-    status === 'Status not confirmed'
+    status === 'Preparing application' ||
+    status === 'Ready to apply' ||
+    status === 'Opened official application page' ||
+    status === 'Status not confirmed' ||
+    status === 'Document Verification (Self-Reported)' ||
+    status === 'Under Review (Self-Reported)' ||
+    status === 'Decision Pending (Self-Reported)'
   );
 }
 
 export function statusToPipelineStage(
   status: DashboardApplicationStatus
 ): StudentApplicationRecord['pipelineStage'] {
-  switch (status) {
-    case 'Submitted':
-      return 'Submitted';
-    case 'Document Verification':
-      return 'Document Verification';
-    case 'Under Review':
-      return 'Under Review';
-    case 'Interview Scheduled':
-      return 'Interview Scheduled';
-    case 'Decision Pending':
-      return 'Decision Pending';
-    case 'Status not confirmed':
-      return 'Status not confirmed';
-    case 'Under Process':
-      return 'Screening Cleared';
-    case 'Awarded':
-      return 'Awarded';
-    case 'Rejected':
-      return 'Rejected';
-  }
+  return status;
 }
 
-export function getInitialApplicationTrackingState(scholarship: Scholarship): {
+export function getInitialApplicationTrackingState(
+  scholarship: Scholarship,
+  readyForPortal = true
+): {
   status: DashboardApplicationStatus;
   pipelineStage: StudentApplicationRecord['pipelineStage'];
   interviewWindowLabel: string;
 } {
   const process = scholarship.selectionProcess ?? getScholarshipProcessConfig(scholarship.id);
+  const status: DashboardApplicationStatus = readyForPortal
+    ? 'Ready to apply'
+    : 'Preparing application';
   return {
-    status: 'Submitted',
-    pipelineStage: 'Submitted',
-    interviewWindowLabel: process.hasInterview
-      ? 'Submitted via EduBridge — official portal screening pending (no interview scheduled yet)'
-      : 'Submitted via EduBridge — official portal status not confirmed',
+    status,
+    pipelineStage: status,
+    interviewWindowLabel: readyForPortal
+      ? `Prepared in EduBridge — open ${scholarship.portalSchema.portalUrl} to review and submit officially`
+      : process.hasInterview
+        ? 'Complete missing preparation items before opening official portal (includes interview later)'
+        : 'Complete missing preparation items before opening official portal',
   };
 }
 
@@ -209,13 +217,16 @@ export function getNextStageOption(
   currentStatus: DashboardApplicationStatus,
   processConfig: SelectionProcessConfig
 ): DashboardApplicationStatus | null {
-  if (currentStatus === 'Awarded' || currentStatus === 'Rejected') {
+  if (
+    currentStatus === 'Awarded (Self-Reported)' ||
+    currentStatus === 'Not Selected (Self-Reported)'
+  ) {
     return null;
   }
 
   const stages = processConfig.stages;
-  if (currentStatus === 'Status not confirmed' || currentStatus === 'Under Process') {
-    return stages.find((s) => s !== 'Submitted') ?? null;
+  if (currentStatus === 'Status not confirmed') {
+    return stages.find((s) => s.includes('(Self-Reported)')) ?? null;
   }
 
   const idx = stages.indexOf(currentStatus);
@@ -224,7 +235,7 @@ export function getNextStageOption(
   }
 
   const candidate = stages[idx + 1];
-  if (candidate === 'Interview Scheduled' && !processConfig.hasInterview) {
+  if (candidate === 'Interview Scheduled (Self-Reported)' && !processConfig.hasInterview) {
     return null;
   }
   return candidate;
@@ -238,23 +249,22 @@ export function validateStatusTransition(
 ): { ok: true; processConfig: SelectionProcessConfig } | { ok: false; error: string } {
   const processConfig = getScholarshipProcessConfig(scholarshipId, explicitRounds);
 
-  if (nextStatus === 'Interview Scheduled') {
+  if (nextStatus === 'Interview Scheduled (Self-Reported)') {
     if (!processConfig.hasInterview) {
       return {
         ok: false,
-        error: `Interview Scheduled is not applicable for "${scholarshipId}" because its configured process does not include an interview stage.`,
+        error: `Interview Scheduled (Self-Reported) is not applicable for "${scholarshipId}" because its configured process does not include an interview stage.`,
       };
     }
     if (
       currentStatus &&
-      currentStatus !== 'Under Review' &&
-      currentStatus !== 'Interview Scheduled' &&
-      currentStatus !== 'Status not confirmed' &&
-      currentStatus !== 'Under Process'
+      currentStatus !== 'Under Review (Self-Reported)' &&
+      currentStatus !== 'Interview Scheduled (Self-Reported)' &&
+      currentStatus !== 'Status not confirmed'
     ) {
       return {
         ok: false,
-        error: `Cannot mark Interview Scheduled from "${currentStatus}". Advance the application to Under Review first.`,
+        error: `Cannot mark Interview Scheduled (Self-Reported) from "${currentStatus}". Update to Under Review (Self-Reported) first.`,
       };
     }
   }
@@ -271,27 +281,61 @@ export function defaultLabelForStatus(
     return customNote.trim();
   }
   switch (status) {
-    case 'Submitted':
-      return 'Submitted — awaiting confirmation from official portal';
-    case 'Document Verification':
-      return 'Student-recorded stage: Document Verification (no interview in this stage)';
-    case 'Under Review':
-      return processConfig.hasInterview
-        ? 'Student-recorded stage: Under Review prior to interview shortlisting'
-        : 'Student-recorded stage: Under Review by scheme authority (no interview)';
-    case 'Decision Pending':
-      return 'Student-recorded stage: Decision Pending — final merit/allotment awaited';
+    case 'Preparing application':
+      return 'Preparing application details, documents, and drafts in EduBridge (not yet submitted)';
+    case 'Ready to apply':
+      return 'Application pack ready — open official scholarship portal to review and submit';
+    case 'Opened official application page':
+      return 'Opened official application page — EduBridge does not verify if official submission completed';
     case 'Status not confirmed':
       return 'Status not confirmed — check official scholarship portal for live update';
-    case 'Under Process':
-      return 'Under Process — status not verified with official portal';
-    case 'Interview Scheduled':
-      return 'Student-confirmed Interview Stage (add official date/time when received)';
-    case 'Awarded':
-      return 'Student-confirmed Award — not independently verified with provider';
-    case 'Rejected':
-      return 'Student-recorded Outcome: Not Selected / Rejected';
+    case 'Document Verification (Self-Reported)':
+      return 'Student-reported stage: Document Verification (not verified with provider portal)';
+    case 'Under Review (Self-Reported)':
+      return processConfig.hasInterview
+        ? 'Student-reported stage: Under Review prior to interview shortlisting'
+        : 'Student-reported stage: Under Review by scheme authority (no interview)';
+    case 'Interview Scheduled (Self-Reported)':
+      return 'Student-reported Interview Stage — practice tools unlocked (dates not synced with provider)';
+    case 'Decision Pending (Self-Reported)':
+      return 'Student-reported stage: Decision Pending — awaiting official result on provider portal';
+    case 'Awarded (Self-Reported)':
+      return 'Student-confirmed Award (Self-Reported) — EduBridge has not verified this with the provider';
+    case 'Not Selected (Self-Reported)':
+      return 'Student-reported outcome: Not Selected';
   }
+}
+
+const LEGACY_STATUS_MAP: Record<string, DashboardApplicationStatus> = {
+  Submitted: 'Status not confirmed',
+  'Under Process': 'Status not confirmed',
+  'Document Verification': 'Document Verification (Self-Reported)',
+  'Under Review': 'Under Review (Self-Reported)',
+  'Decision Pending': 'Decision Pending (Self-Reported)',
+  'Interview Scheduled': 'Interview Scheduled (Self-Reported)',
+  Awarded: 'Awarded (Self-Reported)',
+  Rejected: 'Not Selected (Self-Reported)',
+};
+
+export function mapLegacyStatus(rawStatus: string, scholarshipId: string, explicitRounds?: InterviewRoundSpec[]): DashboardApplicationStatus {
+  const processConfig = getScholarshipProcessConfig(scholarshipId, explicitRounds);
+  const mapped = (LEGACY_STATUS_MAP[rawStatus] || rawStatus) as DashboardApplicationStatus;
+  if (mapped === 'Interview Scheduled (Self-Reported)' && !processConfig.hasInterview) {
+    return 'Status not confirmed';
+  }
+  const validStatuses: DashboardApplicationStatus[] = [
+    'Preparing application',
+    'Ready to apply',
+    'Opened official application page',
+    'Status not confirmed',
+    'Document Verification (Self-Reported)',
+    'Under Review (Self-Reported)',
+    'Interview Scheduled (Self-Reported)',
+    'Decision Pending (Self-Reported)',
+    'Awarded (Self-Reported)',
+    'Not Selected (Self-Reported)',
+  ];
+  return validStatuses.includes(mapped) ? mapped : 'Status not confirmed';
 }
 
 export function normalizeStoredApplicationRecord(
@@ -299,13 +343,16 @@ export function normalizeStoredApplicationRecord(
   explicitRounds?: InterviewRoundSpec[]
 ): StudentApplicationRecord {
   const processConfig = getScholarshipProcessConfig(app.scholarshipId, explicitRounds);
-  if (app.status === 'Interview Scheduled' && !processConfig.hasInterview) {
+  const normalizedStatus = mapLegacyStatus(app.status, app.scholarshipId, explicitRounds);
+  if (normalizedStatus !== app.status) {
     return {
       ...app,
-      status: 'Status not confirmed',
-      pipelineStage: 'Status not confirmed',
+      status: normalizedStatus,
+      pipelineStage: normalizedStatus,
       interviewWindowLabel:
-        'Status not confirmed — verify live status on official portal (no interview in scheme process)',
+        normalizedStatus === 'Status not confirmed' && !processConfig.hasInterview
+          ? 'Status not confirmed — verify live status on official portal (no interview in scheme process)'
+          : defaultLabelForStatus(normalizedStatus, processConfig),
     };
   }
   return app;

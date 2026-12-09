@@ -86,7 +86,7 @@ export function evaluateRenewalRecord(
     if (!record.docsUploaded.bonafideContinuation) missing.push('Bonafide Continuation Proof');
     guidance.push(`Pending Renewal Documents: ${missing.join(', ')}.`);
   } else {
-    guidance.push('All 3 next-year renewal documents verified and ready for one-click renewal submission.');
+    guidance.push('All 3 next-year renewal documents are checked off and ready for you to submit on the official portal.');
   }
 
   let eligibilityStatus: RenewalRecord['eligibilityStatus'] = 'eligible';
@@ -111,8 +111,8 @@ export function getRenewalNotificationBanner(record: RenewalRecord, scholarship:
   if (record.renewalSubmitted) {
     return {
       level: 'success',
-      headline: `Year-2 Renewal Submitted (${record.renewalTrackingId})`,
-      subtext: `${scholarship.name} renewal is queued with the institution nodal officer for disbursement.`,
+      headline: 'Year-2 Renewal Checklist Marked Ready (Apply on Official Portal)',
+      subtext: `Your documents and CGPA checks for ${scholarship.name} are saved in EduBridge. Open the official portal to submit your actual renewal.`,
     };
   }
   if (!scholarship.renewalPolicy.renewable) {
@@ -126,20 +126,20 @@ export function getRenewalNotificationBanner(record: RenewalRecord, scholarship:
     case 0:
       return {
         level: 'info',
-        headline: 'Award Active — Renewal Tracker Armed',
-        subtext: `Renewal window opens in ~${scholarship.renewalPolicy.renewalWindowMonthsAfterAward} months. Use "Advance Timeline" to simulate next academic year alerts.`,
+        headline: 'Self-Reported Award — Renewal Reminders Armed',
+        subtext: `Based on your recorded award, reminders are set for ~${scholarship.renewalPolicy.renewalWindowMonthsAfterAward} months ahead. Use "Simulate Next Year Renewal Window" to preview alerts.`,
       };
     case 9:
       return {
         level: 'info',
-        headline: 'Upcoming Renewal Alert (T-60 Days)',
+        headline: 'Upcoming Renewal Reminder (T-60 Days)',
         subtext: `Start collecting your ${scholarship.renewalPolicy.requiredDocs.join(', ')}.`,
       };
     case 11:
       return {
         level: 'warning',
-        headline: 'Renewal Window OPEN — Action Recommended',
-        subtext: `Upload latest marksheet, verify >= ${scholarship.renewalPolicy.minRenewalCGPA} CGPA, and submit Year-2 renewal.`,
+        headline: 'Renewal Window Reminder — Action Needed on Official Portal',
+        subtext: `Confirm your latest marksheet, >= ${scholarship.renewalPolicy.minRenewalCGPA} CGPA, and apply on the official website.`,
       };
     case 12:
       return {

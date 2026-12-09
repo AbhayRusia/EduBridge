@@ -90,7 +90,7 @@ function invokeExpress(
 }
 
 describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)', () => {
-  it('handles health, SQLite catalog, matching, portal prepare, and enforces approval gate on submit', async () => {
+  it('handles health, SQLite catalog, matching, portal prepare, and returns 404 for removed /api/portal/submit', async () => {
     const db = openScholarshipDb({ dbPath: ':memory:', seedIfEmpty: true });
     const app = createApp({ db });
 
@@ -131,20 +131,15 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
     });
     expect(prepRes.status).toBe(200);
     const prepared = prepRes.json.prepared as Record<string, unknown>;
-    expect(prepared.status).toBe('awaiting_approval');
+    expect(prepared.status).toBe('ready_to_apply');
+    expect(prepared.readyForPortal).toBe(true);
+    expect('trackingId' in prepared).toBe(false);
 
-    const unapprovedRes = await invokeExpress(app, 'POST', '/api/portal/submit', {
+    // Simulated /api/portal/submit endpoint has been removed
+    const submitRes = await invokeExpress(app, 'POST', '/api/portal/submit', {
       prepared,
     });
-    expect(unapprovedRes.status).toBe(422);
-
-    const approvedRes = await invokeExpress(app, 'POST', '/api/portal/submit', {
-      prepared: { ...prepared, humanApproved: true, declarationAccepted: true },
-    });
-    expect(approvedRes.status).toBe(200);
-    const submitted = approvedRes.json.submitted as { status: string; trackingId: string };
-    expect(submitted.status).toBe('submitted');
-    expect(submitted.trackingId).toMatch(/^EB-2026-/);
+    expect(submitRes.status).toBe(404);
 
     db.close();
   });
@@ -172,7 +167,7 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
     const regToken = reg.json.token as string;
     expect(regToken).toBeTruthy();
 
-    // Persist an application for the registered student
+    // Persist a prepared scholarship record for the registered student
     const saveApp = await invokeExpress(
       app,
       'POST',
@@ -185,11 +180,10 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
             provider: 'FFE',
             awardAmountINR: 50000,
             awardLabel: '₹50,000 / year',
-            trackingId: 'EB-2026-FFE01',
-            status: 'Under Process',
-            pipelineStage: 'Submitted',
+            status: 'Ready to apply',
+            pipelineStage: 'Ready to apply',
             activeRoundNumber: 1,
-            interviewWindowLabel: 'Document verification',
+            interviewWindowLabel: 'Prepared in EduBridge — open official portal to submit',
             nextRenewalDate: null,
             mappedPayload: { applicant_name: 'Riya Verma' },
             attachedDocs: [],
@@ -201,8 +195,10 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
       { Authorization: `Bearer ${regToken}` }
     );
     expect(saveApp.status).toBe(201);
-    const savedApps = saveApp.json.applications as Array<{ id: string; status: string }>;
+    const savedApps = saveApp.json.applications as Array<{ id: string; status: string; trackingId: string }>;
     expect(savedApps).toHaveLength(1);
+    expect(savedApps[0].status).toBe('Ready to apply');
+    expect(savedApps[0].trackingId).toBe('');
 
     // Wrong password rejected
     const badLogin = await invokeExpress(app, 'POST', '/api/auth/login', {
@@ -219,20 +215,21 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
     expect(goodLogin.status).toBe(200);
     expect((goodLogin.json.applications as unknown[]).length).toBe(1);
 
-    // Demo quick-login seeds multi-status applications cleanly by scheme process
+    // Demo quick-login seeds multi-status self-reported applications cleanly by scheme process
     const demo = await invokeExpress(app, 'POST', '/api/auth/demo-login', {
       presetId: 'aarav-stem-obc',
     });
     expect(demo.status).toBe(200);
-    const demoApps = demo.json.applications as Array<{ scholarshipId: string; status: string }>;
+    const demoApps = demo.json.applications as Array<{ scholarshipId: string; status: string; trackingId: string }>;
     const pmUspDemo = demoApps.find((a) => a.scholarshipId === 'nsp-pm-usp-csscus');
     const ffeDemo = demoApps.find((a) => a.scholarshipId === 'ffe-professional-ug');
-    expect(pmUspDemo?.status).toBe('Document Verification');
-    expect(ffeDemo?.status).toBe('Interview Scheduled');
-    expect(demoApps.some((a) => a.status === 'Awarded')).toBe(true);
-    expect(demoApps.some((a) => a.status === 'Rejected')).toBe(true);
+    expect(pmUspDemo?.status).toBe('Document Verification (Self-Reported)');
+    expect(ffeDemo?.status).toBe('Interview Scheduled (Self-Reported)');
+    expect(demoApps.some((a) => a.status === 'Awarded (Self-Reported)')).toBe(true);
+    expect(demoApps.some((a) => a.status === 'Not Selected (Self-Reported)')).toBe(true);
+    expect(demoApps.every((a) => a.trackingId === '')).toBe(true);
 
-    // Reject creating or updating PM-USP with Interview Scheduled
+    // Reject creating or updating PM-USP with Interview Scheduled (Self-Reported)
     const invalidPmCreate = await invokeExpress(
       app,
       'POST',
@@ -245,9 +242,8 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
             provider: 'DoHE',
             awardAmountINR: 20000,
             awardLabel: '₹12,000–₹20,000 / year',
-            trackingId: 'EB-2026-PMUSP-BAD',
-            status: 'Interview Scheduled',
-            pipelineStage: 'Interview Scheduled',
+            status: 'Interview Scheduled (Self-Reported)',
+            pipelineStage: 'Interview Scheduled (Self-Reported)',
             activeRoundNumber: 1,
             interviewWindowLabel: 'Invalid',
             nextRenewalDate: null,
@@ -262,7 +258,7 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
     );
     expect(invalidPmCreate.status).toBe(400);
 
-    // Valid Submitted PM-USP advances through non-interview stages only
+    // Valid Ready to apply PM-USP advances through non-interview stages only
     const validPmCreate = await invokeExpress(
       app,
       'POST',
@@ -275,11 +271,10 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
             provider: 'DoHE',
             awardAmountINR: 20000,
             awardLabel: '₹12,000–₹20,000 / year',
-            trackingId: 'EB-2026-PMUSP-OK',
-            status: 'Submitted',
-            pipelineStage: 'Submitted',
+            status: 'Ready to apply',
+            pipelineStage: 'Ready to apply',
             activeRoundNumber: 1,
-            interviewWindowLabel: 'Submitted — official portal status not confirmed',
+            interviewWindowLabel: 'Prepared in EduBridge — open official portal to submit',
             nextRenewalDate: null,
             mappedPayload: {},
             attachedDocs: [],
@@ -302,7 +297,10 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
       app,
       'PATCH',
       `/api/student/applications/${pmApp.id}`,
-      { status: 'Interview Scheduled', pipelineStage: 'Interview Scheduled' },
+      {
+        status: 'Interview Scheduled (Self-Reported)',
+        pipelineStage: 'Interview Scheduled (Self-Reported)',
+      },
       { Authorization: `Bearer ${regToken}` }
     );
     expect(blockedPmPatch.status).toBe(400);
@@ -311,30 +309,41 @@ describe('EduBridge Express API & Auth/Application Persistence (SQLite-Backed)',
       app,
       'PATCH',
       `/api/student/applications/${pmApp.id}`,
-      { status: 'Document Verification', pipelineStage: 'Document Verification' },
+      {
+        status: 'Document Verification (Self-Reported)',
+        pipelineStage: 'Document Verification (Self-Reported)',
+      },
       { Authorization: `Bearer ${regToken}` }
     );
     expect(docVerPatch.status).toBe(200);
-    expect((docVerPatch.json.application as { status: string }).status).toBe('Document Verification');
+    expect((docVerPatch.json.application as { status: string }).status).toBe(
+      'Document Verification (Self-Reported)'
+    );
 
-    // Interview-enabled scheme progresses Under Review -> Interview Scheduled
+    // Interview-enabled scheme progresses Under Review (Self-Reported) -> Interview Scheduled (Self-Reported)
     await invokeExpress(
       app,
       'PATCH',
       `/api/student/applications/${ffeApp.id}`,
-      { status: 'Under Review', pipelineStage: 'Under Review' },
+      {
+        status: 'Under Review (Self-Reported)',
+        pipelineStage: 'Under Review (Self-Reported)',
+      },
       { Authorization: `Bearer ${regToken}` }
     );
     const ffeInterviewPatch = await invokeExpress(
       app,
       'PATCH',
       `/api/student/applications/${ffeApp.id}`,
-      { status: 'Interview Scheduled', pipelineStage: 'Interview Scheduled' },
+      {
+        status: 'Interview Scheduled (Self-Reported)',
+        pipelineStage: 'Interview Scheduled (Self-Reported)',
+      },
       { Authorization: `Bearer ${regToken}` }
     );
     expect(ffeInterviewPatch.status).toBe(200);
     expect((ffeInterviewPatch.json.application as { status: string }).status).toBe(
-      'Interview Scheduled'
+      'Interview Scheduled (Self-Reported)'
     );
 
     db.close();

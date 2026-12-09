@@ -149,7 +149,7 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
                 {item.recommendedByAgent && (
                   <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                     <Sparkles className="h-3 w-3" aria-hidden="true" />
-                    Agent Recommended
+                    Recommended Fit
                   </span>
                 )}
               </div>
@@ -176,7 +176,7 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
 
         {item.recommendationReason && (
           <div className="mt-2.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-[#0F2744]">
-            <strong>AI Agent Recommendation:</strong> {item.recommendationReason}
+            <strong>Why It Matches:</strong> {item.recommendationReason}
           </div>
         )}
 
@@ -285,7 +285,7 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
           >
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
             <span>
-              Your selection includes multiple schemes from the same government exclusivity group. You can proceed or restore the conflict-free Agent Recommended batch.
+              Your selection includes multiple schemes from the same government exclusivity group. You can still prepare both or restore the conflict-free shortlist.
             </span>
           </div>
         )}
@@ -340,7 +340,7 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
               onClick={onResetToAgentRecommendation}
               className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
-              Restore Agent Recommended ({batchResult.recommendedIds.length})
+              Restore Recommended Shortlist ({batchResult.recommendedIds.length})
             </button>
           </div>
         </div>
@@ -380,7 +380,7 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
       {/* Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
         <div className="text-sm text-slate-700">
-          <strong className="tabular-nums">{selectedIds.length}</strong> scholarship(s) selected for batch application.
+          <strong className="tabular-nums">{selectedIds.length}</strong> scholarship(s) shortlisted for preparation.
         </div>
         <button
           type="button"
@@ -388,7 +388,7 @@ export const Stage2Matching: React.FC<Stage2MatchingProps> = ({
           onClick={onProceedToGaps}
           className="inline-flex items-center gap-2 rounded-lg bg-[#1D4ED8] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-50"
         >
-          Proceed to Gap Collector
+          Collect Missing Details &amp; Checklists
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>

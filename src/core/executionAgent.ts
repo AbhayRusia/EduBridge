@@ -15,11 +15,12 @@ import {
 } from './sanitizer';
 
 /**
- * Prepares an application for the Sandboxed Scholarship Application Portal:
- * 1. Maps Stage 1 + Stage 3 data into the portal schema.
- * 2. Detects schema / validation mismatches (e.g., CGPA vs %, lowercase IFSC, whitespace).
- * 3. Autonomously recovers fixable validation issues and logs exact before->after audit trail.
- * 4. Pauses at `awaiting_approval` so human approval is strictly enforced before submission.
+ * Formats and checks a student's application preparation pack so they can
+ * copy clean details and submit directly on the scholarship's official website:
+ * 1. Reuses Stage 1 profile & Stage 3 gap details into the provider's field list.
+ * 2. Detects common formatting issues (e.g., CGPA vs %, lowercase IFSC, spaces).
+ * 3. Normalizes fixable fields automatically and logs before -> after formatting fixes.
+ * 4. Returns status 'ready_to_apply' or 'preparing' — never submits on a student's behalf.
  */
 export function prepareAndValidateForPortal(
   profile: StudentProfile,
@@ -29,7 +30,6 @@ export function prepareAndValidateForPortal(
   const issues: PortalValidationIssue[] = [];
   const recoveries: AutonomousRecovery[] = [];
 
-  // Initial raw mapping (intentionally preserves raw user inputs so portal validator catches realistic mismatches)
   const rawScoreValue = String(profile.scoreValue);
   const rawIfsc = gapData.banking.ifscCode || '';
 
@@ -68,15 +68,13 @@ export function prepareAndValidateForPortal(
     }
   }
 
-  // --- Sandboxed Portal Schema Check & Autonomous Recovery ---
-
-  // 1. Score format mismatch (CGPA vs Percentage)
+  // 1. Score format check (CGPA vs Percentage)
   if (scholarship.portalSchema.requiresPercentage && profile.scoreType === 'CGPA') {
     const convertedPct = cgpaToPercentage(profile.scoreValue);
     issues.push({
       code: 'SCORE_UNIT_MISMATCH',
       field: 'academic_score',
-      message: `Portal expects percentage (0–100), received CGPA "${profile.scoreValue}".`,
+      message: `Official portal expects percentage (0–100), received CGPA "${profile.scoreValue}".`,
       severity: 'error',
     });
     mappedPayload.academic_score = `${convertedPct}% (Converted from ${profile.scoreValue} CGPA)`;
@@ -85,19 +83,19 @@ export function prepareAndValidateForPortal(
       field: 'academic_score',
       beforeValue: `${profile.scoreValue} CGPA`,
       afterValue: `${convertedPct}%`,
-      resolutionNote: 'Applied standard UGC 9.5x conversion formula and re-validated against cutoff.',
+      resolutionNote: 'Applied standard UGC 9.5x conversion so you have the exact percentage ready.',
     });
   } else {
     mappedPayload.academic_score = `${getNormalizedPercentage(profile)}%`;
   }
 
-  // 2. IFSC normalization recovery
+  // 2. IFSC normalization
   if (scholarship.portalSchema.strictIfscUppercase && rawIfsc !== normalizeIfsc(rawIfsc)) {
     const fixedIfsc = normalizeIfsc(rawIfsc);
     issues.push({
       code: 'IFSC_FORMAT_INVALID',
       field: 'bank_ifsc',
-      message: `Portal rejected non-canonical IFSC "${rawIfsc}" (must be uppercase, no spaces).`,
+      message: `IFSC "${rawIfsc}" should be uppercase with no spaces for DBT validation.`,
       severity: 'error',
     });
     mappedPayload.bank_ifsc = fixedIfsc;
@@ -106,7 +104,7 @@ export function prepareAndValidateForPortal(
       field: 'bank_ifsc',
       beforeValue: rawIfsc,
       afterValue: fixedIfsc,
-      resolutionNote: 'Normalized IFSC to strict uppercase 11-character RBI format.',
+      resolutionNote: 'Formatted IFSC to uppercase 11-character RBI format.',
     });
   } else {
     mappedPayload.bank_ifsc = normalizeIfsc(rawIfsc);
@@ -118,7 +116,7 @@ export function prepareAndValidateForPortal(
     issues.push({
       code: 'ACCOUNT_WHITESPACE',
       field: 'bank_account_number',
-      message: 'Account number contained spaces rejected by DBT validator.',
+      message: 'Account number contained spaces that official DBT forms reject.',
       severity: 'warning',
     });
     recoveries.push({
@@ -126,46 +124,46 @@ export function prepareAndValidateForPortal(
       field: 'bank_account_number',
       beforeValue: mappedPayload.bank_account_number,
       afterValue: cleanAcct,
-      resolutionNote: 'Stripped whitespace from bank account number.',
+      resolutionNote: 'Removed spaces from bank account number.',
     });
     mappedPayload.bank_account_number = cleanAcct;
   }
 
-  // Gather attached docs
+  // Gather attached checklist docs
   const attachedDocs: Array<{ label: string; fileName: string; source: string }> = [];
   if (profile.documents.identity) {
     attachedDocs.push({
       label: `Identity (${profile.documents.identity.docType})`,
       fileName: profile.documents.identity.fileName,
-      source: 'Stage 1 Vault',
+      source: 'Profile Vault',
     });
   }
   if (profile.documents.academic) {
     attachedDocs.push({
       label: `Academic (${profile.documents.academic.docType})`,
       fileName: profile.documents.academic.fileName,
-      source: 'Stage 1 Vault',
+      source: 'Profile Vault',
     });
   }
   if (profile.documents.income) {
     attachedDocs.push({
       label: 'Family Income Certificate',
       fileName: profile.documents.income.fileName,
-      source: 'Stage 1 Vault',
+      source: 'Profile Vault',
     });
   }
   if (profile.documents.domicile) {
     attachedDocs.push({
       label: 'Domicile Certificate',
       fileName: profile.documents.domicile.fileName,
-      source: 'Stage 1 Vault',
+      source: 'Profile Vault',
     });
   }
   if (profile.category !== 'General' && profile.documents.category) {
     attachedDocs.push({
       label: `Category (${profile.category})`,
       fileName: profile.documents.category.fileName,
-      source: 'Stage 1 Vault',
+      source: 'Profile Vault',
     });
   }
 
@@ -177,14 +175,15 @@ export function prepareAndValidateForPortal(
         attachedDocs.push({
           label: req.label,
           fileName: uploaded.fileName,
-          source: 'Stage 3 Gap Collector',
+          source: 'Extra Checklist',
         });
       }
     }
   }
 
   const hasValidIfsc = isValidIfsc(mappedPayload.bank_ifsc);
-  const status: PreparedApplication['status'] = hasValidIfsc ? 'awaiting_approval' : 'blocked';
+  const readyForPortal = hasValidIfsc;
+  const status: PreparedApplication['status'] = readyForPortal ? 'ready_to_apply' : 'preparing';
 
   return {
     scholarshipId: scholarship.id,
@@ -193,46 +192,10 @@ export function prepareAndValidateForPortal(
     portalUrl: scholarship.portalSchema.portalUrl,
     awardLabel: scholarship.awardLabel,
     status,
+    readyForPortal,
     mappedPayload,
     attachedDocs,
     validationIssuesFound: issues,
     autonomousRecoveries: recoveries,
-    humanApproved: false,
-    declarationAccepted: false,
-  };
-}
-
-/**
- * Finalizes submission on the Sandboxed Portal ONLY if explicit human approval
- * and declaration acceptance have been recorded.
- */
-export function submitApprovedPortalApplication(app: PreparedApplication): PreparedApplication {
-  if (!app.humanApproved || !app.declarationAccepted) {
-    throw new Error(
-      `Approval gate violation: ${app.scholarshipName} requires explicit student approval and declaration acceptance before submission.`
-    );
-  }
-  if (!isValidIfsc(app.mappedPayload.bank_ifsc || '')) {
-    throw new Error(`Portal validation failed: Invalid IFSC code for ${app.scholarshipName}.`);
-  }
-
-  const now = new Date().toISOString();
-  const shortId = app.scholarshipId
-    .split('-')
-    .map((p) => p[0]?.toUpperCase() || 'X')
-    .join('');
-  const deterministicSuffix = Math.abs(
-    app.scholarshipId.split('').reduce((acc, ch) => acc * 31 + ch.charCodeAt(0), 7)
-  )
-    .toString()
-    .slice(0, 5)
-    .padStart(5, '0');
-
-  return {
-    ...app,
-    status: 'submitted',
-    trackingId: `EB-2026-${shortId}-${deterministicSuffix}`,
-    submittedAt: now,
-    portalReceiptHash: `sha256:${shortId.toLowerCase()}9f4c2e${deterministicSuffix}`,
   };
 }

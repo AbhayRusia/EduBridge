@@ -3,10 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { analyzeScholarshipGaps } from '../src/core/gapEngine';
-import {
-  prepareAndValidateForPortal,
-  submitApprovedPortalApplication,
-} from '../src/core/executionAgent';
+import { prepareAndValidateForPortal } from '../src/core/executionAgent';
 import {
   dbRecommendationsToBatchResult,
   dbRecordToScholarship,
@@ -42,7 +39,6 @@ import {
 import type {
   CollectedGapData,
   DashboardApplicationStatus,
-  PreparedApplication,
   RenewalRecord,
   StudentApplicationRecord,
   StudentProfile,
@@ -66,7 +62,7 @@ export function createApp(options?: { db?: DatabaseSync }) {
     const countRow = db.prepare('SELECT COUNT(*) AS cnt FROM scholarships').get() as { cnt: number };
     res.json({
       status: 'ok',
-      service: 'EduBridge Autonomous Scholarship Agent',
+      service: 'EduBridge Scholarship Preparation & Guidance Assistant',
       geminiConfigured: isGeminiConfigured(),
       catalogCount: countRow.cnt,
     });
@@ -212,22 +208,6 @@ export function createApp(options?: { db?: DatabaseSync }) {
 
     const prepared = prepareAndValidateForPortal(profile, scholarship, gapData);
     res.json({ prepared });
-  });
-
-  app.post('/api/portal/submit', (req, res) => {
-    const prepared = req.body?.prepared as PreparedApplication | undefined;
-    if (!prepared) {
-      res.status(400).json({ error: 'prepared application payload is required.' });
-      return;
-    }
-    try {
-      const submitted = submitApprovedPortalApplication(prepared);
-      res.json({ submitted });
-    } catch (err) {
-      res.status(422).json({
-        error: err instanceof Error ? err.message : 'Approval gate rejected submission.',
-      });
-    }
   });
 
   app.post('/api/ai/interview-prep', async (req, res) => {
@@ -389,7 +369,7 @@ export function createApp(options?: { db?: DatabaseSync }) {
       provider: string;
       awardAmountINR: number;
       awardLabel: string;
-      trackingId: string;
+      trackingId?: string;
       status?: DashboardApplicationStatus;
       pipelineStage?: StudentApplicationRecord['pipelineStage'];
       activeRoundNumber?: number;
@@ -431,6 +411,10 @@ export function createApp(options?: { db?: DatabaseSync }) {
       const status = msg.includes('not found') ? 404 : 400;
       res.status(status).json({ error: msg });
     }
+  });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   // Serve production build only in production mode

@@ -278,15 +278,16 @@ CREATE TABLE IF NOT EXISTS student_applications (
   tracking_id TEXT NOT NULL,
   status TEXT NOT NULL CHECK (
     status IN (
-      'Submitted',
-      'Document Verification',
-      'Under Review',
-      'Decision Pending',
+      'Preparing application',
+      'Ready to apply',
+      'Opened official application page',
       'Status not confirmed',
-      'Under Process',
-      'Interview Scheduled',
-      'Awarded',
-      'Rejected'
+      'Document Verification (Self-Reported)',
+      'Under Review (Self-Reported)',
+      'Interview Scheduled (Self-Reported)',
+      'Decision Pending (Self-Reported)',
+      'Awarded (Self-Reported)',
+      'Not Selected (Self-Reported)'
     )
   ),
   pipeline_stage TEXT NOT NULL,

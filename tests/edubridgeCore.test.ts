@@ -21,10 +21,7 @@ import {
   createInitialGapData,
   generateGroundedSopDraft,
 } from '../src/core/gapEngine';
-import {
-  prepareAndValidateForPortal,
-  submitApprovedPortalApplication,
-} from '../src/core/executionAgent';
+import { prepareAndValidateForPortal } from '../src/core/executionAgent';
 import { generateGroundedInterviewPrep } from '../src/core/interviewEngine';
 import {
   createInitialRenewalRecord,
@@ -266,7 +263,7 @@ describe('EduBridge Core Autonomous Agent Engines (SQLite-Backed)', () => {
     expect(completed.allReady).toBe(true);
   });
 
-  it('catches and recovers validation issues autonomously and enforces approval gate', () => {
+  it('detects and fixes formatting mismatches when preparing application packs without generating fake submission IDs', () => {
     const nsp = catalog.find((s) => s.id === 'nsp-pm-usp-csscus')!;
     const gapData = createInitialGapData(aarav);
     gapData.banking = {
@@ -282,7 +279,8 @@ describe('EduBridge Core Autonomous Agent Engines (SQLite-Backed)', () => {
     };
 
     const prepared = prepareAndValidateForPortal(aarav, nsp, gapData);
-    expect(prepared.status).toBe('awaiting_approval');
+    expect(prepared.status).toBe('ready_to_apply');
+    expect(prepared.readyForPortal).toBe(true);
     expect(prepared.autonomousRecoveries.some((r) => r.issueCode === 'SCORE_UNIT_MISMATCH')).toBe(
       true
     );
@@ -290,16 +288,8 @@ describe('EduBridge Core Autonomous Agent Engines (SQLite-Backed)', () => {
       true
     );
     expect(prepared.mappedPayload.bank_ifsc).toBe('SBIN0004192');
-
-    expect(() => submitApprovedPortalApplication(prepared)).toThrow(/Approval gate violation/);
-
-    const submitted = submitApprovedPortalApplication({
-      ...prepared,
-      humanApproved: true,
-      declarationAccepted: true,
-    });
-    expect(submitted.status).toBe('submitted');
-    expect(submitted.trackingId).toMatch(/^EB-2026-/);
+    expect('trackingId' in prepared).toBe(false);
+    expect('portalReceiptHash' in prepared).toBe(false);
   });
 
   it('generates grounded interview MCQs and valid downloadable PDF notes', () => {
@@ -345,33 +335,49 @@ describe('EduBridge Core Autonomous Agent Engines (SQLite-Backed)', () => {
     expect(ffe.interviewRounds.length).toBeGreaterThanOrEqual(1);
     expect(reliancePg.selectionProcess?.hasInterview).toBe(true);
 
-    // Initial submission always starts at Submitted (never auto-scheduled interview)
-    const pmInitial = getInitialApplicationTrackingState(pmUsp);
-    const ffeInitial = getInitialApplicationTrackingState(ffe);
-    expect(pmInitial.status).toBe('Submitted');
-    expect(ffeInitial.status).toBe('Submitted');
+    // Initial preparation always starts at Ready to apply or Preparing application (never Submitted or Interview Scheduled)
+    const pmInitial = getInitialApplicationTrackingState(pmUsp, true);
+    const ffeInitial = getInitialApplicationTrackingState(ffe, false);
+    expect(pmInitial.status).toBe('Ready to apply');
+    expect(ffeInitial.status).toBe('Preparing application');
 
     // PM-USP progresses solely through non-interview stages
-    const pmStage1 = getNextStageOption('Submitted', pmUsp.selectionProcess!);
-    expect(pmStage1).toBe('Document Verification');
+    const pmStage1 = getNextStageOption('Ready to apply', pmUsp.selectionProcess!);
+    expect(pmStage1).toBe('Opened official application page');
     const pmStage2 = getNextStageOption(pmStage1!, pmUsp.selectionProcess!);
-    expect(pmStage2).toBe('Under Review');
+    expect(pmStage2).toBe('Document Verification (Self-Reported)');
     const pmStage3 = getNextStageOption(pmStage2!, pmUsp.selectionProcess!);
-    expect(pmStage3).toBe('Decision Pending');
-    expect(getNextStageOption(pmStage3!, pmUsp.selectionProcess!)).toBeNull();
+    expect(pmStage3).toBe('Under Review (Self-Reported)');
+    const pmStage4 = getNextStageOption(pmStage3!, pmUsp.selectionProcess!);
+    expect(pmStage4).toBe('Decision Pending (Self-Reported)');
+    expect(getNextStageOption(pmStage4!, pmUsp.selectionProcess!)).toBeNull();
 
-    expect(validateStatusTransition('nsp-pm-usp-csscus', 'Interview Scheduled', 'Under Review').ok).toBe(
-      false
-    );
-
-    // Interview-enabled scholarship cannot jump directly from Submitted -> Interview Scheduled
-    expect(validateStatusTransition('ffe-professional-ug', 'Interview Scheduled', 'Submitted').ok).toBe(
-      false
-    );
-    // Once it reaches Under Review, the next sequential stage is Interview Scheduled
-    expect(getNextStageOption('Under Review', ffe.selectionProcess!)).toBe('Interview Scheduled');
     expect(
-      validateStatusTransition('ffe-professional-ug', 'Interview Scheduled', 'Under Review').ok
+      validateStatusTransition(
+        'nsp-pm-usp-csscus',
+        'Interview Scheduled (Self-Reported)',
+        'Under Review (Self-Reported)'
+      ).ok
+    ).toBe(false);
+
+    // Interview-enabled scholarship cannot jump directly from Ready to apply -> Interview Scheduled (Self-Reported)
+    expect(
+      validateStatusTransition(
+        'ffe-professional-ug',
+        'Interview Scheduled (Self-Reported)',
+        'Ready to apply'
+      ).ok
+    ).toBe(false);
+    // Once it reaches Under Review (Self-Reported), the next sequential stage is Interview Scheduled (Self-Reported)
+    expect(
+      getNextStageOption('Under Review (Self-Reported)', ffe.selectionProcess!)
+    ).toBe('Interview Scheduled (Self-Reported)');
+    expect(
+      validateStatusTransition(
+        'ffe-professional-ug',
+        'Interview Scheduled (Self-Reported)',
+        'Under Review (Self-Reported)'
+      ).ok
     ).toBe(true);
   });
 });

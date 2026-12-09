@@ -866,7 +866,7 @@ export const Stage1Onboarding: React.FC<Stage1OnboardingProps> = ({
 
             <div>
               <label htmlFor="maxAutoApplyCount" className={labelClass}>
-                Agent Batch Limit
+                Shortlist Limit
               </label>
               <select
                 id="maxAutoApplyCount"

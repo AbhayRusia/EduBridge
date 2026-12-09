@@ -16,6 +16,7 @@ import { getScholarshipById } from './scholarshipDb';
 import { dbRecordToScholarship } from '../../src/core/dbCatalogAdapter';
 import {
   getScholarshipProcessConfig,
+  mapLegacyStatus,
   normalizeStoredApplicationRecord,
   validateStatusTransition,
 } from '../../src/core/applicationProcess';
@@ -234,12 +235,12 @@ function seedDemoApplicationsForStudent(
       fallbackProvider: 'Department of Higher Education, Ministry of Education',
       fallbackAmount: 20000,
       fallbackLabel: '₹12,000–₹20,000 / year',
-      status: 'Document Verification',
-      pipelineStage: 'Document Verification',
+      status: 'Document Verification (Self-Reported)',
+      pipelineStage: 'Document Verification (Self-Reported)',
       round: 1,
-      windowLabel: 'Institute Nodal & Document Verification (No Interview)',
+      windowLabel: 'Self-reported stage: Institute Nodal & Document Verification (No Interview)',
       nextRenewalDate: null,
-      logDetail: 'Submitted via NSP DBT schema; institute nodal verification stage (no interview stage in scheme).',
+      logDetail: 'Demo student self-reported Document Verification on NSP (no interview in scheme process).',
     },
     {
       scholarshipId: 'ffe-professional-ug',
@@ -247,12 +248,12 @@ function seedDemoApplicationsForStudent(
       fallbackProvider: 'Foundation for Excellence (FFE)',
       fallbackAmount: 50000,
       fallbackLabel: '₹50,000 / year',
-      status: 'Interview Scheduled',
-      pipelineStage: 'Interview Scheduled',
+      status: 'Interview Scheduled (Self-Reported)',
+      pipelineStage: 'Interview Scheduled (Self-Reported)',
       round: 1,
-      windowLabel: 'Student-recorded FFE Facilitator Verification & Selection Interview',
+      windowLabel: 'Self-reported stage: FFE Facilitator Verification & Selection Interview',
       nextRenewalDate: null,
-      logDetail: 'Shortlisted after merit & income review. Interview Prep Co-Pilot unlocked.',
+      logDetail: 'Demo student self-reported interview shortlisting. Interview Prep Co-Pilot unlocked.',
     },
     {
       scholarshipId: awardedSchId,
@@ -264,12 +265,12 @@ function seedDemoApplicationsForStudent(
         : 'Ministry of Social Justice and Empowerment, Govt. of India',
       fallbackAmount: 50000,
       fallbackLabel: '₹50,000 / year',
-      status: 'Awarded',
-      pipelineStage: 'Awarded',
+      status: 'Awarded (Self-Reported)',
+      pipelineStage: 'Awarded (Self-Reported)',
       round: 1,
-      windowLabel: 'Student-Confirmed Award — Year-2 Renewal Tracker Armed',
+      windowLabel: 'Student-Confirmed Award (Self-Reported) — Renewal Reminders Armed',
       nextRenewalDate: '2027-08-15',
-      logDetail: 'Student confirmed award and armed Proactive Year-2 Renewal Tracker for 2027-08-15.',
+      logDetail: 'Demo student self-reported winning the award and armed Year-2 renewal reminders for 2027-08-15.',
     },
     {
       scholarshipId: 'dst-inspire-she',
@@ -277,12 +278,12 @@ function seedDemoApplicationsForStudent(
       fallbackProvider: 'Department of Science and Technology (DST)',
       fallbackAmount: 80000,
       fallbackLabel: '₹60,000–₹80,000 / year',
-      status: 'Rejected',
-      pipelineStage: 'Rejected',
+      status: 'Not Selected (Self-Reported)',
+      pipelineStage: 'Not Selected (Self-Reported)',
       round: 1,
-      windowLabel: 'Did not meet Natural/Basic Sciences stream criteria',
+      windowLabel: 'Self-reported outcome: Did not meet Natural/Basic Sciences stream criteria',
       nextRenewalDate: null,
-      logDetail: 'Evaluated B.Tech engineering enrollment against Basic Sciences constraint.',
+      logDetail: 'Demo student recorded outcome as Not Selected against Basic Sciences criteria.',
     },
   ];
 
@@ -297,7 +298,7 @@ function seedDemoApplicationsForStudent(
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   );
 
-  entries.forEach((item, index) => {
+  entries.forEach((item) => {
     const dbRec = getScholarshipById(db, item.scholarshipId);
     const sch = dbRec ? dbRecordToScholarship(dbRec) : null;
     const schName = sch?.name || item.fallbackName;
@@ -306,7 +307,7 @@ function seedDemoApplicationsForStudent(
     const awardLabel = sch?.awardLabel || item.fallbackLabel;
 
     let renewalObj: RenewalRecord | null = null;
-    if (item.status === 'Awarded' && sch) {
+    if (item.status === 'Awarded (Self-Reported)' && sch) {
       renewalObj = createInitialRenewalRecord(profile, sch);
     }
 
@@ -361,7 +362,7 @@ function seedDemoApplicationsForStudent(
       provider,
       awardINR,
       awardLabel,
-      `EB-2026-DEMO${index + 1}`,
+      '',
       item.status,
       item.pipelineStage,
       item.round,
@@ -512,7 +513,7 @@ export function upsertStudentApplications(
     provider: string;
     awardAmountINR: number;
     awardLabel: string;
-    trackingId: string;
+    trackingId?: string;
     status?: DashboardApplicationStatus;
     pipelineStage?: StudentApplicationRecord['pipelineStage'];
     activeRoundNumber?: number;
@@ -549,7 +550,19 @@ export function upsertStudentApplications(
   );
 
   for (const app of apps) {
-    const requestedStatus = app.status || 'Submitted';
+    if (
+      app.status === 'Interview Scheduled (Self-Reported)' ||
+      (app.status as string) === 'Interview Scheduled'
+    ) {
+      const explicitCheck = validateStatusTransition(
+        app.scholarshipId,
+        'Interview Scheduled (Self-Reported)'
+      );
+      if (!explicitCheck.ok) {
+        throw new Error(explicitCheck.error);
+      }
+    }
+    const requestedStatus = mapLegacyStatus(app.status || 'Ready to apply', app.scholarshipId);
     const check = validateStatusTransition(app.scholarshipId, requestedStatus);
     if (!check.ok) {
       throw new Error(check.error);
@@ -563,11 +576,11 @@ export function upsertStudentApplications(
       app.provider,
       app.awardAmountINR,
       app.awardLabel,
-      app.trackingId,
+      '',
       requestedStatus,
-      app.pipelineStage || 'Submitted',
+      app.pipelineStage ? mapLegacyStatus(app.pipelineStage, app.scholarshipId) : requestedStatus,
       app.activeRoundNumber ?? 1,
-      app.interviewWindowLabel || 'Submitted — official portal status not confirmed',
+      app.interviewWindowLabel || 'Prepared in EduBridge — open official scholarship portal to submit',
       app.nextRenewalDate ?? null,
       JSON.stringify(app.mappedPayload || {}),
       JSON.stringify(app.attachedDocs || []),
@@ -615,9 +628,12 @@ export function updateStudentApplicationRecord(
     if (!transition.ok) {
       throw new Error(transition.error);
     }
-  } else if (nextStatus === 'Interview Scheduled' && !getScholarshipProcessConfig(existing.scholarshipId).hasInterview) {
+  } else if (
+    nextStatus === 'Interview Scheduled (Self-Reported)' &&
+    !getScholarshipProcessConfig(existing.scholarshipId).hasInterview
+  ) {
     throw new Error(
-      `Interview Scheduled is not applicable for "${existing.scholarshipId}" because it has no interview stage.`
+      `Interview Scheduled (Self-Reported) is not applicable for "${existing.scholarshipId}" because it has no interview stage.`
     );
   }
 

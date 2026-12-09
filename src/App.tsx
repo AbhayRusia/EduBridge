@@ -35,11 +35,10 @@ import {
   logoutStudent,
   patchStudentApplication,
   persistStudentApplications,
-  prepareSandboxApplication,
+  prepareApplicationPack,
   registerStudent,
   runMatchingAgent,
   saveStudentProfileRemote,
-  submitSandboxApplication,
 } from './lib/apiClient';
 import { AgentActivityLog } from './components/AgentActivityLog';
 import { OfficialCatalogPanel } from './components/OfficialCatalogPanel';
@@ -47,7 +46,7 @@ import { Page1LandingDirectory } from './components/Page1LandingDirectory';
 import { Stage1Onboarding } from './components/Stage1Onboarding';
 import { Stage2Matching } from './components/Stage2Matching';
 import { Stage3GapCollector } from './components/Stage3GapCollector';
-import { Stage4AutoApply } from './components/Stage4AutoApply';
+import { Stage4PreparationHub } from './components/Stage4PreparationHub';
 import { Page5StudentDashboard } from './components/Page5StudentDashboard';
 
 const VALID_ROUTES: AppRoutePath[] = [
@@ -540,104 +539,54 @@ export function App() {
     }
   };
 
-  const handleRunAutonomousPrepare = async () => {
-    const selected = scholarships.filter((s) => selectedIds.includes(s.id));
-    if (selected.length === 0) return;
-
-    setIsRunningAgent(true);
-    setBatchProgress({
-      completed: 0,
-      total: selected.length,
-      label: 'Preparing Your Application Forms',
-    });
-
-    appendLog(
-      4,
-      'plan',
-      `Preparing ${selected.length} Application Form(s)`,
-      'Filling your saved details and documents into each scholarship form and checking for common mistakes.'
-    );
-
-    const results: PreparedApplication[] = [];
-    for (let i = 0; i < selected.length; i++) {
-      const sch = selected[i];
-      await new Promise((r) => setTimeout(r, 150));
-      const prepared = await prepareSandboxApplication(profile, sch, gapData);
-      results.push(prepared);
-
-      appendLog(
-        4,
-        'tool_call',
-        `Form Ready: ${sch.name}`,
-        `Filled ${Object.keys(prepared.mappedPayload).length} form answers and attached ${prepared.attachedDocs.length} document(s).`
-      );
-
-      for (const rec of prepared.autonomousRecoveries) {
-        appendLog(
-          4,
-          'error_recovery',
-          `Auto-Fixed a Detail for ${sch.name}`,
-          `Updated "${rec.beforeValue}" to "${rec.afterValue}". ${rec.resolutionNote}`
-        );
-      }
-
-      setBatchProgress({
-        completed: i + 1,
-        total: selected.length,
-        label: 'Preparing Your Application Forms',
-      });
-    }
-
-    setPreparedApps(results);
-    appendLog(
-      4,
-      'approval_gate',
-      `Waiting for Your Approval (${results.length} Ready)`,
-      'Please check your filled forms, tick the confirmation box, and click Submit when ready.'
-    );
-    setIsRunningAgent(false);
-  };
-
-  const handleToggleDeclaration = (scholarshipId: string, accepted: boolean) => {
-    setPreparedApps((prev) =>
-      prev.map((app) =>
-        app.scholarshipId === scholarshipId
-          ? { ...app, declarationAccepted: accepted, humanApproved: accepted }
-          : app
-      )
-    );
-  };
-
-  const persistSubmittedRecords = async (submittedList: PreparedApplication[]) => {
-    if (submittedList.length === 0) return;
-    const payload = submittedList
-      .map((submitted) => {
-        const sch = scholarships.find((s) => s.id === submitted.scholarshipId);
+  const persistPreparedRecords = async (
+    preparedList: PreparedApplication[],
+    overrideStatus?: 'opened_official_page'
+  ) => {
+    if (preparedList.length === 0) return;
+    const now = new Date().toISOString();
+    const payload = preparedList
+      .map((prepared) => {
+        const sch = scholarships.find((s) => s.id === prepared.scholarshipId);
         if (!sch) return null;
-        const initialTracking = getInitialApplicationTrackingState(sch);
+        const isOpened =
+          overrideStatus === 'opened_official_page' || prepared.status === 'opened_official_page';
+        const initialTracking = getInitialApplicationTrackingState(sch, prepared.readyForPortal);
+        const status: DashboardApplicationStatus = isOpened
+          ? 'Opened official application page'
+          : initialTracking.status;
+        const pipelineStage = statusToPipelineStage(status);
+        const windowLabel = isOpened
+          ? `Opened ${sch.portalSchema.portalUrl} — submit directly on official website`
+          : initialTracking.interviewWindowLabel;
+
         return {
           scholarshipId: sch.id,
           scholarshipName: sch.name,
           provider: sch.provider,
           awardAmountINR: sch.awardAmountINR,
           awardLabel: sch.awardLabel,
-          trackingId: submitted.trackingId || 'EB-2026-00000',
-          status: initialTracking.status,
-          pipelineStage: initialTracking.pipelineStage,
+          trackingId: '',
+          status,
+          pipelineStage,
           activeRoundNumber: 1,
-          interviewWindowLabel: initialTracking.interviewWindowLabel,
+          interviewWindowLabel: windowLabel,
           nextRenewalDate: null,
-          mappedPayload: submitted.mappedPayload,
-          attachedDocs: submitted.attachedDocs,
+          mappedPayload: prepared.mappedPayload,
+          attachedDocs: prepared.attachedDocs,
           agentLogs: [
             {
-              timestamp: submitted.submittedAt || new Date().toISOString(),
-              title: `Submitted ${sch.name}`,
-              detail: `Approved by student. Confirmation Tracking ID: ${submitted.trackingId}. Status set to Submitted (official portal progress not verified automatically).`,
+              timestamp: now,
+              title: isOpened
+                ? `Opened Official Portal for ${sch.name}`
+                : `Prepared Application Pack for ${sch.name}`,
+              detail: isOpened
+                ? `Student opened ${sch.portalSchema.portalUrl} to review and submit directly on the official website.`
+                : 'Profile details, documents, and drafts formatted in EduBridge (not yet submitted on official portal).',
             },
           ],
           renewal: null,
-          submittedAt: submitted.submittedAt || new Date().toISOString(),
+          submittedAt: prepared.openedAt || now,
         };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -649,7 +598,6 @@ export function App() {
       const saved = await persistStudentApplications(session.token, payload);
       setApplications(saved);
     } else {
-      const now = new Date().toISOString();
       setApplications((prev) => {
         const map = new Map(prev.map((a) => [a.scholarshipId, a]));
         for (const item of payload) {
@@ -664,59 +612,90 @@ export function App() {
     }
   };
 
-  const handleApproveAndSubmitOne = async (scholarshipId: string) => {
-    const target = preparedApps.find((a) => a.scholarshipId === scholarshipId);
-    if (!target) return;
+  const handlePrepareApplicationPacks = async () => {
+    const selected = scholarships.filter((s) => selectedIds.includes(s.id));
+    if (selected.length === 0) return;
+
     setIsRunningAgent(true);
-    try {
-      const submitted = await submitSandboxApplication({
-        ...target,
-        humanApproved: true,
-      });
-      setPreparedApps((prev) =>
-        prev.map((a) => (a.scholarshipId === scholarshipId ? submitted : a))
+    setBatchProgress({
+      completed: 0,
+      total: selected.length,
+      label: 'Preparing Your Application Packs',
+    });
+
+    appendLog(
+      4,
+      'plan',
+      `Preparing ${selected.length} Application Pack(s)`,
+      'Formatting your saved profile, banking details, and documents so they match each official portal.'
+    );
+
+    const results: PreparedApplication[] = [];
+    for (let i = 0; i < selected.length; i++) {
+      const sch = selected[i];
+      await new Promise((r) => setTimeout(r, 80));
+      const prepared = await prepareApplicationPack(profile, sch, gapData);
+      results.push(prepared);
+
+      appendLog(
+        4,
+        'tool_call',
+        `Prepared Pack: ${sch.name}`,
+        `Organized ${Object.keys(prepared.mappedPayload).length} form answers and ${prepared.attachedDocs.length} document(s). Open the official website to submit.`
       );
-      await persistSubmittedRecords([submitted]);
+
+      for (const rec of prepared.autonomousRecoveries) {
+        appendLog(
+          4,
+          'error_recovery',
+          `Formatted a Detail for ${sch.name}`,
+          `Updated "${rec.beforeValue}" to "${rec.afterValue}". ${rec.resolutionNote}`
+        );
+      }
+
+      setBatchProgress({
+        completed: i + 1,
+        total: selected.length,
+        label: 'Preparing Your Application Packs',
+      });
+    }
+
+    setPreparedApps(results);
+    await persistPreparedRecords(results);
+    appendLog(
+      4,
+      'approval_gate',
+      `Ready to Apply on Official Websites (${results.length})`,
+      'EduBridge does not submit on your behalf. Click "Open Official Application Page" on each scholarship to complete your official submission.'
+    );
+    setIsRunningAgent(false);
+  };
+
+  const handleMarkOpenedOfficialPage = async (scholarshipId: string) => {
+    const now = new Date().toISOString();
+    const target = preparedApps.find((a) => a.scholarshipId === scholarshipId);
+    if (target) {
+      const updatedPrepared: PreparedApplication = {
+        ...target,
+        status: 'opened_official_page',
+        openedAt: now,
+      };
+      setPreparedApps((prev) =>
+        prev.map((a) => (a.scholarshipId === scholarshipId ? updatedPrepared : a))
+      );
+      await persistPreparedRecords([updatedPrepared], 'opened_official_page');
       appendLog(
         4,
         'success',
-        `Submitted: ${submitted.scholarshipName}`,
-        `Submitted with your permission. Your Tracking ID is ${submitted.trackingId}.`
+        `Opened Official Application Page: ${target.scholarshipName}`,
+        `Opened ${target.portalUrl}. Remember to complete and submit your form directly on that site.`
       );
-    } finally {
-      setIsRunningAgent(false);
+      return;
     }
-  };
 
-  const handleApproveAndSubmitAll = async () => {
-    const awaiting = preparedApps.filter(
-      (a) => a.status === 'awaiting_approval' && a.declarationAccepted
-    );
-    if (awaiting.length === 0) return;
-    setIsRunningAgent(true);
-    try {
-      const submittedBatch: PreparedApplication[] = [];
-      for (const item of awaiting) {
-        const submitted = await submitSandboxApplication({
-          ...item,
-          humanApproved: true,
-        });
-        submittedBatch.push(submitted);
-        appendLog(
-          4,
-          'success',
-          `Submitted: ${submitted.scholarshipName}`,
-          `Submitted with your permission. Your Tracking ID is ${submitted.trackingId}.`
-        );
-      }
-      setPreparedApps((prev) =>
-        prev.map(
-          (a) => submittedBatch.find((s) => s.scholarshipId === a.scholarshipId) || a
-        )
-      );
-      await persistSubmittedRecords(submittedBatch);
-    } finally {
-      setIsRunningAgent(false);
+    const existingApp = applications.find((a) => a.scholarshipId === scholarshipId);
+    if (existingApp) {
+      await handleUpdateApplicationStatus(existingApp.id, 'Opened official application page');
     }
   };
 
@@ -747,19 +726,20 @@ export function App() {
     const nextPipeline = statusToPipelineStage(nextStatus);
     const nextWindow = defaultLabelForStatus(nextStatus, validation.processConfig);
 
-    const leavingAwarded = target.status === 'Awarded' && nextStatus !== 'Awarded';
+    const leavingAwarded =
+      target.status === 'Awarded (Self-Reported)' && nextStatus !== 'Awarded (Self-Reported)';
     const logEntry = {
       timestamp: new Date().toISOString(),
       title: leavingAwarded
         ? `Undid Award Confirmation → ${nextStatus}`
         : `Updated Status to ${nextStatus}`,
       detail:
-        nextStatus === 'Awarded'
-          ? 'You marked that you won this scholarship (EduBridge has not checked this with the provider). You can now turn on renewal reminders if this scholarship renews yearly.'
-          : nextStatus === 'Interview Scheduled'
-            ? 'You marked that you reached the interview stage. Practice videos, notes, and quiz questions are now unlocked in your dashboard.'
+        nextStatus === 'Awarded (Self-Reported)'
+          ? 'You recorded winning this scholarship (self-reported — EduBridge has not verified this with the provider). You can now turn on renewal reminders if this scholarship renews yearly.'
+          : nextStatus === 'Interview Scheduled (Self-Reported)'
+            ? 'You recorded reaching the interview stage (self-reported). Practice videos, notes, and quiz questions are now unlocked in your dashboard.'
             : leavingAwarded
-              ? 'Removed the Awarded mark and turned off any renewal reminders for this scholarship.'
+              ? 'Removed the self-reported Awarded mark and cleared any renewal reminder checklist for this scholarship.'
               : nextWindow,
     };
 
@@ -790,7 +770,7 @@ export function App() {
     }
 
     appendLog(
-      nextStatus === 'Awarded' ? 6 : 5,
+      nextStatus === 'Awarded (Self-Reported)' ? 6 : 5,
       leavingAwarded ? 'adaptation' : 'success',
       `${target.scholarshipName}: ${nextStatus}`,
       logEntry.detail
@@ -799,13 +779,13 @@ export function App() {
 
   const handleArmRenewal = async (applicationId: string) => {
     const target = applications.find((a) => a.id === applicationId);
-    if (!target || target.status !== 'Awarded') return;
+    if (!target || target.status !== 'Awarded (Self-Reported)') return;
     const sch = scholarships.find((s) => s.id === target.scholarshipId);
     if (!sch || !sch.renewalPolicy.renewable) return;
 
     const nextRenewal = target.renewal ?? createInitialRenewalRecord(profile, sch);
     const nextRenewalDate = target.nextRenewalDate || '2027-08-15';
-    const nextWindow = `Student-Confirmed Award — Year-2 Renewal Tracker Armed (${nextRenewalDate})`;
+    const nextWindow = `Self-Reported Award — Renewal Reminders Armed (${nextRenewalDate})`;
     const logEntry = {
       timestamp: new Date().toISOString(),
       title: 'Turned On Next-Year Renewal Reminders',
@@ -974,16 +954,15 @@ export function App() {
     );
   };
 
-  const handleSubmitRenewal = async (applicationId: string) => {
+  const handleSaveRenewalChecklist = async (applicationId: string) => {
     await applyRenewalPatch(
       applicationId,
       (rec) => ({
         ...rec,
         renewalSubmitted: true,
-        renewalTrackingId: `EB-REN-2027-${rec.scholarshipId.slice(0, 4).toUpperCase()}`,
       }),
-      'Saved Year-2 Renewal Application',
-      'Completed your next-year renewal checklist in EduBridge.'
+      'Marked Year-2 Renewal Checklist Ready',
+      'Saved your Year-2 renewal readiness checklist in EduBridge. Submit your renewal directly on the official scholarship portal.'
     );
   };
 
@@ -1148,7 +1127,7 @@ export function App() {
                     : 'text-slate-600 hover:text-[#0F2744]'
                 }`}
               >
-                3. Gap Collector &amp; Auto-Apply
+                3. Checklist &amp; Official Portals
               </button>
             </nav>
           </div>
@@ -1222,17 +1201,18 @@ export function App() {
               onChangeGapData={setGapData}
               onDraftEssayWithAI={handleDraftEssayWithAI}
               onDraftAllEssaysWithAI={handleDraftAllEssaysWithAI}
-              onProceedToExecution={() => setGapsStep('execute')}
+              onProceedToExecution={() => {
+                setGapsStep('execute');
+                void handlePrepareApplicationPacks();
+              }}
               onBackToRecommendations={() => navigate('/recommendations')}
             />
           ) : (
-            <Stage4AutoApply
+            <Stage4PreparationHub
               preparedApps={preparedApps}
-              isExecuting={isRunningAgent}
-              onRunAutonomousPrepare={handleRunAutonomousPrepare}
-              onToggleDeclaration={handleToggleDeclaration}
-              onApproveAndSubmitOne={handleApproveAndSubmitOne}
-              onApproveAndSubmitAll={handleApproveAndSubmitAll}
+              isPreparing={isRunningAgent}
+              onPrepareApplicationPacks={handlePrepareApplicationPacks}
+              onMarkOpenedOfficialPage={handleMarkOpenedOfficialPage}
               onBackToGaps={() => setGapsStep('collect')}
               onProceedToDashboard={() => navigate('/dashboard')}
             />
@@ -1256,7 +1236,7 @@ export function App() {
             onAdvanceRenewalTimeline={handleAdvanceRenewalTimeline}
             onUpdateRenewalFields={handleUpdateRenewalFields}
             onToggleRenewalDoc={handleToggleRenewalDoc}
-            onSubmitRenewal={handleSubmitRenewal}
+            onSubmitRenewal={handleSaveRenewalChecklist}
             isBusy={isRunningAgent}
             authError={authError}
           />

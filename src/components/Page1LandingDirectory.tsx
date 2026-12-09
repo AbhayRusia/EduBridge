@@ -340,10 +340,10 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
         <div className="grid items-center gap-8 px-6 py-10 sm:px-10 lg:grid-cols-12 lg:py-12">
           <div className="space-y-6 lg:col-span-7">
             <p className="font-mono text-xs font-medium uppercase tracking-widest text-blue-200">
-              Autonomous Scholarship Lifecycle Portal
+              Scholarship Preparation &amp; Guidance Portal
             </p>
             <h1 className="text-3xl font-bold leading-tight tracking-tight text-white sm:text-4xl lg:text-[2.65rem]">
-              Create one verified student profile. Let EduBridge apply, coach, and renew for you.
+              Create one verified student profile. Prepare applications, practice for interviews, and track renewals.
             </h1>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -444,10 +444,10 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
               id="edubridge-advantage-heading"
               className="text-2xl font-bold tracking-tight text-[#0F2744]"
             >
-              Built for Execution, Not Just Discovery
+              Built for Preparation, Not Just Discovery
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              How EduBridge automates the scholarship journey beyond traditional listing boards.
+              How EduBridge helps you organize documents, draft essays, and prepare before you apply on official portals.
             </p>
           </div>
         </div>
@@ -456,30 +456,30 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex items-center gap-2 text-sm font-bold text-[#0F2744]">
               <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-              1. Single Onboarding &amp; Gap Deduplication
+              1. Single Profile &amp; Checklist Reuse
             </div>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Upload Aadhaar, marksheets, category, income, and domicile once. When applying to 3+ scholarships, EduBridge collects shared DBT bank details and extra letters only once.
+              Save Aadhaar, marksheets, category, income, and domicile details once. When preparing for multiple scholarships, EduBridge organizes shared bank details and extra letters before you submit on official sites.
             </p>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex items-center gap-2 text-sm font-bold text-[#0F2744]">
               <Mic className="h-4 w-4 text-[#1D4ED8]" aria-hidden="true" />
-              2. Multi-Round Interview Co-Pilot
+              2. Interview Prep Co-Pilot
             </div>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              When shortlisted for interviews, your dashboard unlocks a scholarship-specific Video Guide, downloadable PDF brief, and Clarity MCQs grounded in your submitted essays.
+              When you self-report an interview stage on interview-based schemes, your dashboard unlocks a scholarship-specific Video Guide, downloadable PDF brief, and Clarity MCQs grounded in your drafted essays.
             </p>
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex items-center gap-2 text-sm font-bold text-[#0F2744]">
               <CalendarClock className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-              3. Proactive Next-Year Renewal Agent
+              3. Renewal Checklist &amp; Reminders
             </div>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Never lose Year-2 funding. EduBridge monitors minimum CGPA, family income thresholds, and renewal dates, alerting you ahead of continuation deadlines.
+              Stay organized for Year-2 continuation. After you mark an award as self-reported, EduBridge helps check minimum CGPA, family income thresholds, and renewal dates based on your inputs.
             </p>
           </div>
         </div>
@@ -945,7 +945,7 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
                           : 'bg-[#0F2744] text-white hover:bg-[#1D4ED8]'
                       }`}
                     >
-                      {session ? 'Check Fit in Matches' : 'Apply via EduBridge'}
+                      {session ? 'Check Fit in Matches' : 'Prepare Application'}
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>

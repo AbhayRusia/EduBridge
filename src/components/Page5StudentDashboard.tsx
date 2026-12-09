@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
+  ExternalLink,
   FastForward,
   FileText,
   HelpCircle,
@@ -18,7 +19,6 @@ import {
   PlayCircle,
   Printer,
   RefreshCw,
-  Send,
   Sparkles,
   Upload,
   UserPlus,
@@ -78,37 +78,49 @@ interface Page5StudentDashboardProps {
 }
 
 const STATUS_BADGE: Record<DashboardApplicationStatus, string> = {
-  Submitted: 'border-blue-200 bg-blue-50 text-blue-800',
-  'Document Verification': 'border-sky-200 bg-sky-50 text-sky-800',
-  'Under Review': 'border-indigo-200 bg-indigo-50 text-indigo-800',
-  'Decision Pending': 'border-violet-200 bg-violet-50 text-violet-800',
+  'Preparing application': 'border-amber-200 bg-amber-50 text-amber-900',
+  'Ready to apply': 'border-blue-200 bg-blue-50 text-[#1D4ED8]',
+  'Opened official application page': 'border-sky-200 bg-sky-50 text-sky-900',
   'Status not confirmed': 'border-slate-300 bg-slate-100 text-slate-700',
-  'Under Process': 'border-blue-200 bg-blue-50 text-blue-800',
-  'Interview Scheduled': 'border-amber-300 bg-amber-50 text-amber-900',
-  Awarded: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  Rejected: 'border-rose-200 bg-rose-50 text-rose-800',
+  'Document Verification (Self-Reported)': 'border-sky-200 bg-sky-50 text-sky-800',
+  'Under Review (Self-Reported)': 'border-indigo-200 bg-indigo-50 text-indigo-800',
+  'Interview Scheduled (Self-Reported)': 'border-amber-300 bg-amber-50 text-amber-900',
+  'Decision Pending (Self-Reported)': 'border-violet-200 bg-violet-50 text-violet-800',
+  'Awarded (Self-Reported)': 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  'Not Selected (Self-Reported)': 'border-rose-200 bg-rose-50 text-rose-800',
 };
 
 const STATUS_TOOLTIPS: Record<DashboardApplicationStatus, string> = {
-  Submitted:
-    'Your application was submitted through EduBridge. Does not confirm real-time progress on the provider portal.',
-  'Document Verification':
-    'Student-recorded stage indicating documents/nodal verification are being checked. No interview is implied.',
-  'Under Review':
-    'Student-recorded stage indicating the scholarship authority is reviewing eligibility and merit.',
-  'Decision Pending':
-    'Student-recorded stage indicating screening is complete and final award results are awaited.',
+  'Preparing application':
+    'Still collecting required details, checklists, or essays in EduBridge. Not yet ready or submitted.',
+  'Ready to apply':
+    'Your EduBridge preparation pack is formatted and ready. Open the official portal link to review and submit directly.',
+  'Opened official application page':
+    'You clicked to open the official scholarship website. EduBridge cannot verify whether official submission was completed.',
   'Status not confirmed':
-    'EduBridge does not have a live status sync from this scholarship portal. Check the official portal directly.',
-  'Under Process':
-    'Legacy in-progress label. Live status is not confirmed with the scholarship provider.',
-  'Interview Scheduled':
-    'Shown only for scholarships with an interview stage once reached. Student-recorded unless explicitly synced; confirm exact dates on the official portal.',
-  Awarded:
+    'EduBridge does not receive live updates from external scholarship portals. Check the official portal directly.',
+  'Document Verification (Self-Reported)':
+    'Student-recorded stage indicating documents or nodal verification are underway on the official portal (no interview implied).',
+  'Under Review (Self-Reported)':
+    'Student-recorded stage indicating the scholarship authority is reviewing eligibility and merit.',
+  'Interview Scheduled (Self-Reported)':
+    'Available only for scholarships with an interview stage once self-reported as shortlisted. Confirm actual interview dates on the official portal.',
+  'Decision Pending (Self-Reported)':
+    'Student-recorded stage indicating screening is complete and final results are awaited.',
+  'Awarded (Self-Reported)':
     'Student-confirmed award. Means you marked that you won this scholarship—EduBridge has not independently verified it with the provider.',
-  Rejected:
+  'Not Selected (Self-Reported)':
     'Student-recorded outcome indicating this application was not selected.',
 };
+
+function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 
 const TIMELINE_STEPS: Array<{ month: RenewalRecord['timelineMonth']; label: string }> = [
   { month: 0, label: 'Awarded (M0)' },
@@ -150,7 +162,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
     () =>
       (
         applications.find(
-          (a) => a.status === 'Interview Scheduled' && hasProcessInterview(a)
+          (a) => a.status === 'Interview Scheduled (Self-Reported)' && hasProcessInterview(a)
         ) || applications[0]
       )?.id || ''
   );
@@ -162,8 +174,9 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
   useEffect(() => {
     if (applications.length > 0 && !applications.some((a) => a.id === selectedAppId)) {
       const preferred =
-        applications.find((a) => a.status === 'Interview Scheduled' && hasProcessInterview(a)) ||
-        applications[0];
+        applications.find(
+          (a) => a.status === 'Interview Scheduled (Self-Reported)' && hasProcessInterview(a)
+        ) || applications[0];
       setSelectedAppId(preferred.id);
     }
   }, [applications, selectedAppId, scholarships]);
@@ -192,7 +205,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
       !activeApp ||
       !activeScholarship ||
       !activeProcess?.hasInterview ||
-      activeApp.status !== 'Interview Scheduled'
+      activeApp.status !== 'Interview Scheduled (Self-Reported)'
     ) {
       setPrepPkg(null);
       return;
@@ -257,7 +270,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                 Sign In to Your EduBridge Dashboard
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                Track submitted applications, launch your Interview Prep Co-Pilot, and manage next-year scholarship renewals.
+                Track prepared scholarships and official portal links, practice with the Interview Prep Co-Pilot, and manage renewal reminders.
               </p>
             </div>
 
@@ -366,9 +379,9 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
 
   const inProgressCount = applications.filter((a) => isInProgressStatus(a.status)).length;
   const interviewApps = applications.filter(
-    (a) => a.status === 'Interview Scheduled' && hasProcessInterview(a)
+    (a) => a.status === 'Interview Scheduled (Self-Reported)' && hasProcessInterview(a)
   );
-  const awardedApps = applications.filter((a) => a.status === 'Awarded');
+  const awardedApps = applications.filter((a) => a.status === 'Awarded (Self-Reported)');
   const awardedTotalINR = awardedApps.reduce((sum, a) => sum + a.awardAmountINR, 0);
 
   const mcqAnsweredCount = prepPkg
@@ -423,13 +436,13 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
 
         <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5">
-            <div className="text-xs text-slate-500">Total Applied</div>
+            <div className="text-xs text-slate-500">Tracked Scholarships</div>
             <div className="mt-1 font-mono text-2xl font-bold text-[#0F2744] tabular-nums">
               {applications.length}
             </div>
           </div>
           <div
-            title="Includes Submitted, Document Verification, Under Review, Decision Pending, and Status not confirmed."
+            title="Includes Preparing application, Ready to apply, Opened official application page, Status not confirmed, and self-reported review stages."
             className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
           >
             <div className="text-xs text-slate-500">In Progress</div>
@@ -438,16 +451,16 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
             </div>
           </div>
           <div
-            title="Counts only scholarships whose configured selection process includes an interview and have reached that stage."
+            title="Counts only scholarships whose selection process includes an interview and that you marked as Interview Scheduled (Self-Reported)."
             className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
           >
-            <div className="text-xs text-slate-500">Interview Scheduled</div>
+            <div className="text-xs text-slate-500">Interview Prep (Self-Reported)</div>
             <div className="mt-1 font-mono text-2xl font-bold text-amber-700 tabular-nums">
               {interviewApps.length}
             </div>
           </div>
           <div
-            title="Awards confirmed by the student in the dashboard (not independently verified with providers)."
+            title="Awards confirmed by you in the dashboard (not independently verified with providers)."
             className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
           >
             <div className="text-xs text-slate-500">Awarded (Self-Reported)</div>
@@ -456,10 +469,10 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
             </div>
           </div>
           <div
-            title="Sum of annual grants for student-confirmed awards."
+            title="Sum of annual grants for self-reported awards."
             className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
           >
-            <div className="text-xs text-slate-500">Confirmed Annual Grant</div>
+            <div className="text-xs text-slate-500">Self-Reported Annual Grant</div>
             <div className="mt-1 font-mono text-2xl font-bold text-emerald-700 tabular-nums">
               ₹{awardedTotalINR.toLocaleString('en-IN')}
             </div>
@@ -473,26 +486,29 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
             </div>
             <div className="grid gap-3 md:grid-cols-2">
               <div>
+                <span className="font-semibold text-[#0F2744]">Preparing application / Ready to apply / Opened official application page:</span> Track your preparation progress inside EduBridge. EduBridge never uploads or submits applications on official portals—you must complete submission on the official website.
+              </div>
+              <div>
                 <span className="font-semibold text-[#0F2744]">Inspecting / Open Detail:</span> Switches which scholarship appears in the detail panel below. Does not submit or change any application status.
               </div>
               <div>
-                <span className="font-semibold text-[#0F2744]">Non-Interview Stages (Submitted, Document Verification, Under Review, Decision Pending, Status not confirmed):</span> Track progress based on each scholarship&apos;s actual process. Does not pull live status from NSP/AICTE/provider portals unless confirmed by you.
+                <span className="font-semibold text-[#0F2744]">Self-Reported Stages &amp; Status not confirmed:</span> Stages like Document Verification (Self-Reported), Under Review (Self-Reported), and Decision Pending (Self-Reported) are based solely on your own updates. EduBridge does not pull live status from NSP/AICTE/provider portals.
               </div>
               <div>
-                <span className="font-semibold text-[#0F2744]">Interview Scheduled:</span> Available only for scholarships whose selection process includes an interview, once your workflow reaches that stage. Confirm actual interview dates on the official portal.
+                <span className="font-semibold text-[#0F2744]">Interview Scheduled (Self-Reported):</span> Available only for scholarships whose selection process includes an interview, once you update your stage. Unlocks practice tools; confirm exact dates on the official portal.
               </div>
               <div>
-                <span className="font-semibold text-[#0F2744]">Mark Awarded:</span> Records in EduBridge that you independently confirmed winning the award. It does not verify the award with the scholarship provider. Click <span className="font-semibold">Undo Mark Awarded</span> if clicked by mistake.
+                <span className="font-semibold text-[#0F2744]">Mark Awarded (Self-Reported):</span> Records in EduBridge that you independently confirmed winning the award. It does not verify the award with the provider. Click <span className="font-semibold">Undo Mark Awarded</span> if clicked by mistake.
               </div>
-              <div className="md:col-span-2">
-                <span className="font-semibold text-[#0F2744]">Arm Renewal:</span> Unlocked only after you mark a renewable scholarship as Awarded. Sets up Year-2 renewal reminders and checklists inside EduBridge; it does not submit a renewal on the provider portal. Click <span className="font-semibold">Undo Arm Renewal</span> anytime to turn it off.
+              <div>
+                <span className="font-semibold text-[#0F2744]">Arm Renewal Reminders:</span> Unlocked only after you mark a renewable scholarship as Awarded (Self-Reported). Sets up reminder checklists based on your inputs; it does not submit a renewal on the official portal. Click <span className="font-semibold">Undo Arm Renewal</span> anytime to turn it off.
               </div>
             </div>
           </div>
         )}
       </section>
 
-      {/* Pending Process & Interview Alert Banner */}
+      {/* Interview Prep Alert Banner */}
       {interviewApps.length > 0 && (
         <section
           role="status"
@@ -503,7 +519,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
             <BellRing className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
             <div>
               <h2 className="text-sm font-bold text-amber-950">
-                Pending Interview Alert: {interviewApps.length} Scholarship Evaluation Round(s) Scheduled
+                Interview Prep Unlocked (Self-Reported): {interviewApps.length} Interview-Enabled Scheme(s)
               </h2>
               <p className="mt-0.5 text-xs text-amber-900">
                 {interviewApps
@@ -522,20 +538,20 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
         </section>
       )}
 
-      {/* Applied Scholarships Table */}
+      {/* Scholarship Tracker Table */}
       <section className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-6 py-4">
           <h2 className="text-base font-bold text-[#0F2744]">
-            My Applied Scholarships ({applications.length})
+            My Scholarship Tracker ({applications.length})
           </h2>
           <span className="text-xs text-slate-500">
-            Select a row to inspect submitted data, update self-reported stages, prep for interviews (when applicable), or arm Year-2 renewals after award confirmation
+            Select a row to view prepared details, open official portals, update self-reported stages, prep for interviews, or manage renewal reminders
           </span>
         </div>
 
         {applications.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-600">
-            No applications submitted yet. Browse recommendations and run the autonomous application agent to submit your first batch.
+            No scholarships tracked yet. Find eligible matches, prepare your checklist &amp; SOP drafts, and open official scholarship portals to start tracking.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -543,16 +559,19 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
               <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="px-5 py-3">Scholarship</th>
-                  <th className="px-4 py-3">Tracking ID</th>
+                  <th className="px-4 py-3">Official Portal</th>
                   <th className="px-4 py-3">Award</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Milestone / Renewal Date</th>
+                  <th className="px-4 py-3">Milestone / Reminder</th>
                   <th className="px-5 py-3 text-right">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
                 {applications.map((app) => {
                   const selected = activeApp?.id === app.id;
+                  const matchedSch = scholarships.find((s) => s.id === app.scholarshipId);
+                  const portalUrl = matchedSch?.portalSchema.portalUrl || '';
+                  const safePortal = portalUrl && isSafeHttpUrl(portalUrl);
                   return (
                     <tr
                       key={app.id}
@@ -564,8 +583,31 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                         <div className="font-semibold text-[#0F2744]">{app.scholarshipName}</div>
                         <div className="text-xs text-slate-500">{app.provider}</div>
                       </td>
-                      <td className="px-4 py-3.5 font-mono text-xs text-slate-700 tabular-nums">
-                        {app.trackingId}
+                      <td className="px-4 py-3.5 text-xs">
+                        {safePortal ? (
+                          <a
+                            href={portalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => {
+                              if (
+                                app.status === 'Preparing application' ||
+                                app.status === 'Ready to apply'
+                              ) {
+                                void onUpdateApplicationStatus(
+                                  app.id,
+                                  'Opened official application page'
+                                );
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 font-medium text-[#1D4ED8] underline hover:text-blue-900"
+                          >
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            Official Site
+                          </a>
+                        ) : (
+                          <span className="text-slate-400">Official Portal</span>
+                        )}
                       </td>
                       <td className="px-4 py-3.5 font-mono text-xs font-semibold text-emerald-700 tabular-nums">
                         {app.awardLabel}
@@ -579,8 +621,8 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-xs text-slate-600 tabular-nums">
-                        {app.status === 'Awarded' && app.nextRenewalDate
-                          ? `Next Renewal: ${app.nextRenewalDate}`
+                        {app.status === 'Awarded (Self-Reported)' && app.nextRenewalDate
+                          ? `Next Renewal Reminder: ${app.nextRenewalDate}`
                           : app.interviewWindowLabel}
                       </td>
                       <td className="px-5 py-3.5 text-right">
@@ -588,8 +630,8 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                           type="button"
                           title={
                             selected
-                              ? 'Currently inspecting this application in the detail panel below. Does not modify application status.'
-                              : 'Open this application below to inspect fields, documents, and tracking actions.'
+                              ? 'Currently inspecting this scholarship in the detail panel below. Does not modify application status.'
+                              : 'Open this scholarship below to inspect prepared fields, official portal link, and self-reported tracking actions.'
                           }
                           onClick={() => setSelectedAppId(app.id)}
                           className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
@@ -630,7 +672,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                 </span>
               </div>
               <p className="font-mono text-xs text-slate-500 tabular-nums">
-                Tracking ID: {activeApp.trackingId} · {activeApp.provider} · {activeApp.awardLabel}
+                {activeApp.provider} · {activeApp.awardLabel}
               </p>
               <p className="text-xs text-slate-600">
                 <span className="font-semibold text-slate-700">Selection Process:</span>{' '}
@@ -646,34 +688,61 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
             {/* Process-Conditional Tracking Controls */}
             {(() => {
               const nextStage = getNextStageOption(activeApp.status, activeProcess);
-              const isTerminal = activeApp.status === 'Awarded' || activeApp.status === 'Rejected';
+              const isTerminal =
+                activeApp.status === 'Awarded (Self-Reported)' ||
+                activeApp.status === 'Not Selected (Self-Reported)';
               const canMarkAwarded = !isTerminal;
               const canArmRenewal =
-                activeApp.status === 'Awarded' &&
+                activeApp.status === 'Awarded (Self-Reported)' &&
                 Boolean(activeScholarship?.renewalPolicy.renewable) &&
                 !activeApp.renewal;
+              const portalUrl = activeScholarship?.portalSchema.portalUrl || '';
+              const safePortalUrl = portalUrl && isSafeHttpUrl(portalUrl);
 
               return (
                 <div className="flex flex-col items-end gap-1.5">
                   <div className="flex flex-wrap items-center justify-end gap-2">
-                    {nextStage && (
+                    {safePortalUrl && (
+                      <a
+                        href={portalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => {
+                          if (
+                            activeApp.status === 'Preparing application' ||
+                            activeApp.status === 'Ready to apply'
+                          ) {
+                            void onUpdateApplicationStatus(
+                              activeApp.id,
+                              'Opened official application page'
+                            );
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#1D4ED8] bg-blue-50 px-3 py-1.5 text-xs font-semibold text-[#1D4ED8] hover:bg-blue-100"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        Open Official Application Page
+                      </a>
+                    )}
+
+                    {nextStage && nextStage !== 'Opened official application page' && (
                       <button
                         type="button"
                         disabled={isBusy}
                         title={
-                          nextStage === 'Interview Scheduled'
-                            ? 'Records that you reached the interview stage for this interview-enabled scheme. Does not schedule or confirm an interview date with the provider.'
-                            : `Advances your dashboard record to ${nextStage} based on your official portal update.`
+                          nextStage === 'Interview Scheduled (Self-Reported)'
+                            ? 'Self-reported update: records that you reached the interview stage for this interview-enabled scheme. Does not schedule or confirm an interview date with the provider.'
+                            : `Self-reported update: updates your dashboard tracker to ${nextStage} based on your check on the official portal.`
                         }
                         onClick={() => void onUpdateApplicationStatus(activeApp.id, nextStage)}
                         className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                          nextStage === 'Interview Scheduled'
+                          nextStage === 'Interview Scheduled (Self-Reported)'
                             ? 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
                             : 'border-slate-300 bg-white text-[#0F2744] hover:bg-slate-50'
                         }`}
                       >
-                        {nextStage === 'Interview Scheduled'
-                          ? 'Record → Interview Scheduled'
+                        {nextStage === 'Interview Scheduled (Self-Reported)'
+                          ? 'Record → Interview Scheduled (Self-Reported)'
                           : `Record Stage → ${nextStage}`}
                       </button>
                     )}
@@ -696,12 +765,14 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                       <button
                         type="button"
                         disabled={isBusy}
-                        title="Student-confirmed action: records that you confirmed winning this scholarship. Does not verify the award with the provider."
-                        onClick={() => void onUpdateApplicationStatus(activeApp.id, 'Awarded')}
+                        title="Student-confirmed action: records that you independently confirmed winning this scholarship. Does not verify the award with the provider."
+                        onClick={() =>
+                          void onUpdateApplicationStatus(activeApp.id, 'Awarded (Self-Reported)')
+                        }
                         className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
                       >
                         <Award className="h-3.5 w-3.5" aria-hidden="true" />
-                        Mark Awarded
+                        Mark Awarded (Self-Reported)
                       </button>
                     )}
 
@@ -709,16 +780,16 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                       <button
                         type="button"
                         disabled={isBusy}
-                        title="Activates Year-2 renewal reminders and continuation checklists after you confirm winning this renewable award."
+                        title="Sets up Year-2 renewal reminders and checklists based on your inputs after you confirm winning this renewable award."
                         onClick={() => void onArmRenewal(activeApp.id)}
                         className="inline-flex items-center gap-1 rounded-lg bg-[#0F2744] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#173761]"
                       >
                         <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
-                        Arm Renewal
+                        Arm Renewal Reminders
                       </button>
                     )}
 
-                    {activeApp.status === 'Awarded' && activeApp.renewal && (
+                    {activeApp.status === 'Awarded (Self-Reported)' && activeApp.renewal && (
                       <button
                         type="button"
                         disabled={isBusy}
@@ -730,11 +801,11 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                       </button>
                     )}
 
-                    {activeApp.status === 'Awarded' && (
+                    {activeApp.status === 'Awarded (Self-Reported)' && (
                       <button
                         type="button"
                         disabled={isBusy}
-                        title="Reverts Awarded back to Status not confirmed (and clears any local renewal tracker) if clicked by mistake."
+                        title="Reverts Awarded (Self-Reported) back to Status not confirmed (and clears any renewal reminders) if clicked by mistake."
                         onClick={() =>
                           void onUpdateApplicationStatus(activeApp.id, 'Status not confirmed')
                         }
@@ -745,7 +816,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                     )}
                   </div>
 
-                  {activeApp.status === 'Awarded' &&
+                  {activeApp.status === 'Awarded (Self-Reported)' &&
                     activeScholarship &&
                     !activeScholarship.renewalPolicy.renewable && (
                       <span className="text-[11px] text-slate-500">
@@ -754,7 +825,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                     )}
                   {canMarkAwarded && (
                     <span className="text-[11px] text-slate-500">
-                      Student-confirmed updates only — EduBridge does not verify results with portals.
+                      Self-reported updates only — EduBridge does not verify results or submit forms on official portals.
                     </span>
                   )}
                 </div>
@@ -762,8 +833,9 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
             })()}
           </div>
 
-          {/* 1. Interview Prep Co-Pilot (Unlocked ONLY when scheme has an interview and status is Interview Scheduled) */}
-          {activeProcess.hasInterview && activeApp.status === 'Interview Scheduled' && (
+          {/* 1. Interview Prep Co-Pilot (Unlocked ONLY when scheme has an interview and status is Interview Scheduled (Self-Reported)) */}
+          {activeProcess.hasInterview &&
+            activeApp.status === 'Interview Scheduled (Self-Reported)' && (
             <div className="space-y-4 rounded-xl border border-blue-200 bg-slate-50 p-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
                 <div>
@@ -771,7 +843,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                     Interview Prep Co-Pilot — Round {activeApp.activeRoundNumber}
                   </h3>
                   <p className="text-xs text-slate-600">
-                    Personalized Video Guide, downloadable PDF brief, and Clarity MCQs grounded in your submitted profile &amp; essays.
+                    Personalized Video Guide, downloadable PDF brief, and Clarity MCQs grounded in your prepared profile &amp; SOP drafts (unlocked from your self-reported status).
                   </p>
                 </div>
 
@@ -883,7 +955,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
 
                         <div>
                           <h4 className="text-xs font-bold uppercase tracking-wider text-[#0F2744]">
-                            Consistency With Submitted Application
+                            Consistency With Prepared Application
                           </h4>
                           <div className="mt-2 grid gap-2.5 md:grid-cols-3">
                             {prepPkg.pdfNotes.applicationAlignment.map((al) => (
@@ -1004,8 +1076,8 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
             </div>
           )}
 
-          {/* 2. Next-Year Renewal Tracker (Unlocked when Awarded) */}
-          {activeApp.status === 'Awarded' && activeApp.renewal && activeScholarship && (
+          {/* 2. Next-Year Renewal Tracker (Unlocked when Awarded (Self-Reported)) */}
+          {activeApp.status === 'Awarded (Self-Reported)' && activeApp.renewal && activeScholarship && (
             <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/30 p-5">
               {(() => {
                 const rec = activeApp.renewal!;
@@ -1030,17 +1102,17 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                       <div>
                         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800">
                           <CalendarClock className="h-4 w-4" aria-hidden="true" />
-                          Proactive Next-Year Renewal Tracker
+                          Year-2 Renewal Checklist &amp; Reminders (Based on Your Inputs)
                         </div>
                         <h3 className="mt-1 text-lg font-bold text-[#0F2744]">
-                          Next-Year Renewal Date:{' '}
+                          Target Renewal Reminder Date:{' '}
                           <span className="font-mono tabular-nums">
                             {activeApp.nextRenewalDate || '2027-08-15'}
                           </span>
                         </h3>
                         <p className="text-xs text-slate-600 tabular-nums">
                           Min Renewal CGPA: {activeScholarship.renewalPolicy.minRenewalCGPA} · Max Family Income: ₹
-                          {activeScholarship.renewalPolicy.maxRenewalIncomeLPA} LPA
+                          {activeScholarship.renewalPolicy.maxRenewalIncomeLPA} LPA · Reminders do not submit renewals to official portals
                         </p>
                       </div>
 
@@ -1052,7 +1124,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                           className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F2744] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#173761] disabled:opacity-50"
                         >
                           <FastForward className="h-3.5 w-3.5" aria-hidden="true" />
-                          Simulate Next Year Renewal Window
+                          Preview Next-Year Reminder Stage
                         </button>
                       )}
                     </div>
@@ -1245,8 +1317,8 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                               onClick={() => void onSubmitRenewal(activeApp.id)}
                               className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-40"
                             >
-                              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                              Submit Year-2 Renewal Application
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              Mark Year-2 Renewal Checklist Ready (Apply on Official Portal)
                             </button>
                           </div>
                         )}
@@ -1258,11 +1330,11 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
             </div>
           )}
 
-          {/* 3. Submitted Payload, Documents & Audit Trace (Always visible in detail view) */}
+          {/* 3. Prepared Details, Document Checklist & Scholarship Activity Log */}
           <div className="grid gap-4 md:grid-cols-2">
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
               <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-600">
-                Submitted Portal Payload
+                Prepared Application Answers
               </h3>
               <dl className="space-y-1.5 text-xs">
                 {Object.entries(activeApp.mappedPayload).map(([k, v]) => (
@@ -1277,7 +1349,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
             <div className="space-y-4">
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                 <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Verified Documents Attached ({activeApp.attachedDocs.length})
+                  Prepared Document Checklist ({activeApp.attachedDocs.length})
                 </h3>
                 <ul className="space-y-1.5 text-xs">
                   {activeApp.attachedDocs.map((doc) => (
@@ -1294,7 +1366,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
 
               <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
                 <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Application Decision Trace
+                  Scholarship Activity Log
                 </h3>
                 <ul className="space-y-2 text-xs">
                   {activeApp.agentLogs.map((log, i) => (

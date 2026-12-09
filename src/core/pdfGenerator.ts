@@ -53,10 +53,10 @@ export function buildInterviewNotesPdfString(prep: InterviewPrepPackage): string
   }
   rawLines.push({ text: '' });
 
-  rawLines.push({ text: 'ALIGNMENT WITH SUBMITTED APPLICATION', bold: true, size: 11 });
+  rawLines.push({ text: 'ALIGNMENT WITH PREPARED APPLICATION', bold: true, size: 11 });
   for (const al of prep.pdfNotes.applicationAlignment) {
     rawLines.push({ text: `* ${al.topic}:`, bold: true, size: 10 });
-    for (const l of wrapText(`  Submitted: ${al.submittedHighlight}`, 82)) {
+    for (const l of wrapText(`  Prepared: ${al.submittedHighlight}`, 82)) {
       rawLines.push({ text: l, size: 9.5 });
     }
     for (const l of wrapText(`  Advice: ${al.panelAdvice}`, 82)) {

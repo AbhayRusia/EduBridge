@@ -10,7 +10,7 @@ import { getNormalizedPercentage, sanitizeText } from './sanitizer';
 
 /**
  * Generates a grounded, deterministic Interview Prep Package tailored to the
- * student's actual Stage 1 profile and Stage 3 submitted answers.
+ * student's actual Stage 1 profile and Stage 3 prepared answers.
  */
 export function generateGroundedInterviewPrep(
   profile: StudentProfile,
@@ -62,7 +62,7 @@ export function generateGroundedInterviewPrep(
           ? `Annual tuition benchmark: ₹${Number(gapData.fees.annualTuitionFeeINR).toLocaleString('en-IN')}`
           : 'Highlight zero hidden aid or consistent fee receipts',
       ],
-      narrationScript: `When asked about financial need, stay consistent with your submitted application: explain your family income of ₹${profile.annualFamilyIncomeLPA} LPA respectfully, without exaggeration, and show how the ${scholarship.awardLabel} award frees you to focus on academics and projects.`,
+      narrationScript: `When asked about financial need, stay consistent with your prepared application: explain your family income of ₹${profile.annualFamilyIncomeLPA} LPA respectfully, without exaggeration, and show how the ${scholarship.awardLabel} award frees you to focus on academics and projects.`,
       coachingTip: 'Panels cross-check numbers against your Income Certificate—never round wildly.',
     },
     {
@@ -75,7 +75,7 @@ export function generateGroundedInterviewPrep(
         `Anchor answer to your essay: "${essaySnippet.slice(0, 95)}..."`,
         `Prepare 1 concrete academic/project example from ${profile.branchStream}`,
       ],
-      narrationScript: `For ${round.title}, interviewers will probe ${round.focusAreas.join(', ')}. Bridge every answer back to what you submitted in your application and end with a clear goal for your graduation year ${profile.expectedGraduationYear}.`,
+      narrationScript: `For ${round.title}, interviewers will probe ${round.focusAreas.join(', ')}. Bridge every answer back to what you shared in your application and end with a clear goal for your graduation year ${profile.expectedGraduationYear}.`,
       coachingTip: 'Use the STAR structure (Situation, Task, Action, Result) for every project or challenge question.',
     },
     {
@@ -112,12 +112,12 @@ export function generateGroundedInterviewPrep(
         `Approximate estimate without matching the Income Certificate`,
       ],
       correctIndex: 0,
-      explanation: `Interview panels strictly cross-check verbal answers against your submitted ${profile.category} and ₹${profile.annualFamilyIncomeLPA} LPA Income Certificate.`,
+      explanation: `Interview panels strictly cross-check verbal answers against your ${profile.category} certificate and ₹${profile.annualFamilyIncomeLPA} LPA Income Certificate.`,
       groundingTag: 'Profile Consistency',
     },
     {
       id: `${scholarship.id}-q2`,
-      question: `Your academic standing on the ${scholarship.provider} portal was submitted as ${pct}% (from ${profile.scoreValue} ${profile.scoreType}). How should you explain it?`,
+      question: `Your academic standing for the ${scholarship.provider} application was prepared as ${pct}% (from ${profile.scoreValue} ${profile.scoreType}). How should you explain it?`,
       options: [
         `State ${profile.scoreValue} ${profile.scoreType} clearly and note it equals ${pct}% under standard conversion`,
         `Claim 99% to stand out from other candidates`,
@@ -125,7 +125,7 @@ export function generateGroundedInterviewPrep(
         `Tell the panel you do not remember your previous exam score`,
       ],
       correctIndex: 0,
-      explanation: `Being transparent about ${profile.scoreValue} ${profile.scoreType} (${pct}%) shows integrity and aligns with the portal's converted percentage field.`,
+      explanation: `Being transparent about ${profile.scoreValue} ${profile.scoreType} (${pct}%) shows integrity and matches the converted percentage format.`,
       groundingTag: 'Academic Recall',
     },
     {
@@ -146,7 +146,7 @@ export function generateGroundedInterviewPrep(
       question: `If the panel asks how this ${scholarship.awardLabel} award helps your ${profile.branchStream} degree, which framing is strongest?`,
       options: [
         `Tie the funds directly to tuition/academic continuity at ${profile.institutionName} and your graduation roadmap (${profile.expectedGraduationYear})`,
-        `Say you only applied because a portal listed it automatically`,
+        `Say you only entered the site without reading anything`,
         `Focus exclusively on personal entertainment expenses`,
         `Give a vague one-word answer`,
       ],
@@ -206,7 +206,7 @@ export function generateGroundedInterviewPrep(
           panelAdvice: 'Be ready to discuss your strongest semester subject and one project you built.',
         },
         {
-          topic: 'Submitted Statement / SOP',
+          topic: 'Prepared Statement / SOP',
           submittedHighlight: essaySnippet,
           panelAdvice: 'Mirror the same motivation and career trajectory verbally so the panel sees authenticity.',
         },
