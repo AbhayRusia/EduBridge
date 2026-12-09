@@ -47,6 +47,8 @@ export const OfficialCatalogPanel: React.FC<OfficialCatalogPanelProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [refreshTarget, setRefreshTarget] = useState<DbScholarshipRecord | null>(null);
+  const [adminKey, setAdminKey] = useState('');
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [refreshStatus, setRefreshStatus] = useState<DbScholarshipStatus>('open');
   const [refreshStart, setRefreshStart] = useState('2026-12-01');
   const [refreshDeadline, setRefreshDeadline] = useState('2027-01-31');
@@ -88,6 +90,7 @@ export const OfficialCatalogPanel: React.FC<OfficialCatalogPanelProps> = ({
   }, [statusFilter]);
 
   const handleOpenRefresh = (rec: DbScholarshipRecord) => {
+    setRefreshError(null);
     setRefreshTarget(rec);
     setRefreshStatus(rec.scholarship.status === 'unverified' ? 'open' : rec.scholarship.status);
     setRefreshStart(rec.scholarship.applicationStartDate || '2026-12-01');
@@ -99,8 +102,9 @@ export const OfficialCatalogPanel: React.FC<OfficialCatalogPanelProps> = ({
     e.preventDefault();
     if (!refreshTarget) return;
     setErrorMsg(null);
+    setRefreshError(null);
     try {
-      await refreshDbScholarship(refreshTarget.scholarship.id, {
+      await refreshDbScholarship(refreshTarget.scholarship.id, adminKey, {
         status: refreshStatus,
         applicationStartDate: refreshStart || null,
         applicationDeadlineDate: refreshDeadline || null,
@@ -108,10 +112,12 @@ export const OfficialCatalogPanel: React.FC<OfficialCatalogPanelProps> = ({
         verificationNotes: refreshNotes,
       });
       setRefreshTarget(null);
+      setAdminKey('');
+      setRefreshError(null);
       await loadCatalogAndMatch();
       onCatalogUpdated?.();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Verification update failed.');
+      setRefreshError(err instanceof Error ? err.message : 'Verification update failed.');
     }
   };
 
@@ -385,6 +391,22 @@ export const OfficialCatalogPanel: React.FC<OfficialCatalogPanelProps> = ({
               <span className="font-mono text-blue-700">{refreshTarget.scholarship.applicationUrl}</span>{' '}
               before marking as open.
             </p>
+            {refreshError && (
+              <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                {refreshError}
+              </p>
+            )}
+            <label className="block text-xs font-medium text-slate-700">
+              Catalog admin key
+              <input
+                type="password"
+                autoComplete="off"
+                value={adminKey}
+                onChange={(e) => setAdminKey(e.target.value)}
+                required
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+              />
+            </label>
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="block text-xs font-medium text-slate-700">
                 Status
@@ -430,7 +452,10 @@ export const OfficialCatalogPanel: React.FC<OfficialCatalogPanelProps> = ({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setRefreshTarget(null)}
+                onClick={() => {
+                  setRefreshTarget(null);
+                  setAdminKey('');
+                }}
                 className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Cancel

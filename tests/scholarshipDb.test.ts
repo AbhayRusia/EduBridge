@@ -17,7 +17,8 @@ function invokeExpress(
   app: ReturnType<typeof createApp>,
   method: string,
   url: string,
-  body?: unknown
+  body?: unknown,
+  extraHeaders?: Record<string, string>
 ): Promise<{ status: number; json: Record<string, unknown> }> {
   return new Promise((resolve, reject) => {
     const raw = body !== undefined ? JSON.stringify(body) : '';
@@ -28,6 +29,9 @@ function invokeExpress(
       headers: {
         'content-type': 'application/json',
         'content-length': String(Buffer.byteLength(raw)),
+        ...Object.fromEntries(
+          Object.entries(extraHeaders || {}).map(([key, value]) => [key.toLowerCase(), value])
+        ),
       },
       socket: {},
       connection: {},
@@ -338,7 +342,7 @@ describe('EduBridge Portable SQLite Scholarship Database', () => {
 
   it('supports refreshing unverified deadlines via API and unlocking confident recommendations', async () => {
     const db = openScholarshipDb({ dbPath: ':memory:', seedIfEmpty: true });
-    const app = createApp({ db });
+    const app = createApp({ db, catalogAdminKey: 'test-catalog-key' });
 
     // Confirm Reliance UG starts as unverified and needs refresh
     const staleList = listRecordsNeedingRefresh(db, '2026-12-08');
@@ -356,7 +360,8 @@ describe('EduBridge Portable SQLite Scholarship Database', () => {
         nextRefreshDueDate: '2027-02-01',
         verificationNotes: 'Verified live 2026-27 cycle deadline on scholarships.reliancefoundation.org.',
         checkedDate: '2026-12-08',
-      }
+      },
+      { 'X-Catalog-Admin-Key': 'test-catalog-key' }
     );
     expect(refreshRes.status).toBe(200);
 

@@ -282,6 +282,7 @@ export async function queryDbRecommendations(
 
 export async function refreshDbScholarship(
   id: string,
+  adminKey: string,
   payload: {
     status: DbScholarshipStatus;
     applicationStartDate?: string | null;
@@ -292,7 +293,10 @@ export async function refreshDbScholarship(
 ): Promise<DbScholarshipRecord> {
   const res = await fetch(`/api/db/scholarships/${encodeURIComponent(id)}/refresh`, {
     method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Catalog-Admin-Key': adminKey,
+    },
     body: JSON.stringify(payload),
   });
   if (!res.ok) {

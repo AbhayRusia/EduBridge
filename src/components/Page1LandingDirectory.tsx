@@ -22,6 +22,7 @@ import type {
   ScholarshipCategory,
   StudentAccountSession,
 } from '../types/edubridge';
+import heroImage from '../assets/images/hero_scholarship_campus_1796799014740.jpg';
 import { SAMPLE_PROFILES } from '../data/sampleProfiles';
 import { evaluateScholarship } from '../core/matchingEngine';
 
@@ -401,7 +402,7 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
             <div className="overflow-hidden rounded-xl border border-white/15 bg-[#163559]">
               {!heroImgFailed ? (
                 <img
-                  src="/src/assets/images/hero_scholarship_campus_1796799014740.jpg"
+                  src={heroImage}
                   alt="Indian university students collaborating on scholarship applications on campus"
                   onError={() => setHeroImgFailed(true)}
                   className="aspect-video w-full object-cover"

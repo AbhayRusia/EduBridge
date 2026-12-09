@@ -1,4 +1,5 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
@@ -45,9 +46,46 @@ import type {
 } from '../src/types/edubridge';
 import type { DbScholarshipStatus, StudentQueryCriteria } from '../src/types/scholarshipDb';
 
-export function createApp(options?: { db?: DatabaseSync }) {
+export function createApp(options?: { db?: DatabaseSync; catalogAdminKey?: string }) {
   const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
+
+  const requestBuckets = new Map<string, { count: number; resetAt: number }>();
+  let requestCount = 0;
+  const rateLimit = (maxRequests: number, windowMs: number): express.RequestHandler =>
+    (req, res, next) => {
+      const now = Date.now();
+      requestCount += 1;
+      if (requestCount % 500 === 0) {
+        for (const [key, bucket] of requestBuckets) {
+          if (bucket.resetAt <= now) requestBuckets.delete(key);
+        }
+      }
+      const key = `${maxRequests}:${windowMs}:${req.ip || req.socket.remoteAddress || 'unknown'}`;
+      let bucket = requestBuckets.get(key);
+      if (!bucket || bucket.resetAt <= now) {
+        bucket = { count: 0, resetAt: now + windowMs };
+        requestBuckets.set(key, bucket);
+      }
+      bucket.count += 1;
+      if (bucket.count > maxRequests) {
+        res.setHeader('Retry-After', String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))));
+        res.status(429).json({ error: 'Too many requests. Please try again shortly.' });
+        return;
+      }
+      next();
+    };
+
+  app.use(['/api/ai/draft-sop', '/api/ai/interview-prep'], rateLimit(20, 60 * 1000));
 
   let dbInstance: DatabaseSync | null = options?.db ?? null;
   const getDb = (): DatabaseSync => {
@@ -55,6 +93,22 @@ export function createApp(options?: { db?: DatabaseSync }) {
       dbInstance = openScholarshipDb();
     }
     return dbInstance;
+  };
+
+  const requireCatalogAdmin: express.RequestHandler = (req, res, next) => {
+    const configuredKey = (options?.catalogAdminKey ?? process.env.CATALOG_ADMIN_KEY)?.trim();
+    if (!configuredKey) {
+      res.status(503).json({ error: 'Catalog editing is disabled until CATALOG_ADMIN_KEY is configured.' });
+      return;
+    }
+    const suppliedKey = req.header('x-catalog-admin-key') || '';
+    const configured = Buffer.from(configuredKey);
+    const supplied = Buffer.from(suppliedKey);
+    if (configured.length !== supplied.length || !crypto.timingSafeEqual(configured, supplied)) {
+      res.status(401).json({ error: 'Valid catalog administrator key is required.' });
+      return;
+    }
+    next();
   };
 
   app.get('/api/health', (_req, res) => {
@@ -95,7 +149,7 @@ export function createApp(options?: { db?: DatabaseSync }) {
     res.json({ records });
   });
 
-  app.post('/api/db/scholarships', (req, res) => {
+  app.post('/api/db/scholarships', requireCatalogAdmin, (req, res) => {
     const db = getDb();
     const payload = req.body as InsertScholarshipInput | undefined;
     if (!payload || !payload.scholarship || !Array.isArray(payload.sources)) {
@@ -127,7 +181,7 @@ export function createApp(options?: { db?: DatabaseSync }) {
     res.json(result);
   });
 
-  app.patch('/api/db/scholarships/:id/refresh', (req, res) => {
+  app.patch('/api/db/scholarships/:id/refresh', requireCatalogAdmin, (req, res) => {
     const db = getDb();
     const patch = req.body as RefreshScholarshipInput | undefined;
     if (!patch || !patch.status) {
@@ -135,7 +189,7 @@ export function createApp(options?: { db?: DatabaseSync }) {
       return;
     }
     try {
-      const updated = refreshScholarshipVerification(db, req.params.id, patch);
+      const updated = refreshScholarshipVerification(db, String(req.params.id), patch);
       res.json({ record: updated });
     } catch (err) {
       res.status(400).json({
@@ -241,7 +295,7 @@ export function createApp(options?: { db?: DatabaseSync }) {
     return authHeader.slice(7).trim();
   };
 
-  app.post('/api/auth/register', (req, res) => {
+  app.post('/api/auth/register', rateLimit(20, 15 * 60 * 1000), (req, res) => {
     const db = getDb();
     const { email, password, profile, gapData } = (req.body || {}) as {
       email?: string;
@@ -266,7 +320,7 @@ export function createApp(options?: { db?: DatabaseSync }) {
     }
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', rateLimit(20, 15 * 60 * 1000), (req, res) => {
     const db = getDb();
     const { email, password } = (req.body || {}) as { email?: string; password?: string };
     if (!email || !password) {
@@ -286,7 +340,7 @@ export function createApp(options?: { db?: DatabaseSync }) {
     }
   });
 
-  app.post('/api/auth/demo-login', (req, res) => {
+  app.post('/api/auth/demo-login', rateLimit(20, 15 * 60 * 1000), (req, res) => {
     const db = getDb();
     const presetId = typeof req.body?.presetId === 'string' ? req.body.presetId : undefined;
     try {
@@ -435,10 +489,15 @@ export function createApp(options?: { db?: DatabaseSync }) {
 const isMainModule =
   typeof process !== 'undefined' &&
   process.argv[1] &&
-  process.argv[1].replace(/\\/g, '/').endsWith('server/index.ts');
+  /server\/(index|start)\.ts$/.test(process.argv[1].replace(/\\/g, '/'));
 
 if (isMainModule) {
   const port = Number(process.env.PORT || 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error('[EduBridge] PORT must be an integer between 1 and 65535.');
+    process.exit(1);
+  }
+  const host = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
   const app = createApp();
 
   const start = async () => {
@@ -453,9 +512,9 @@ if (isMainModule) {
       app.use(vite.middlewares);
     }
 
-    const httpServer = app.listen(port, '0.0.0.0', () => {
+    const httpServer = app.listen(port, host, () => {
       console.log(
-        `[EduBridge API] Listening on http://0.0.0.0:${port} (Gemini configured: ${isGeminiConfigured()})`
+        `[EduBridge] Listening on http://${host}:${port} (Gemini configured: ${isGeminiConfigured()})`
       );
     });
 
@@ -464,8 +523,9 @@ if (isMainModule) {
         console.error(
           `\n[EduBridge] Port ${port} is already in use by another running server.\n` +
             `• Option 1: Open http://localhost:${port} if EduBridge is already running.\n` +
-            `• Option 2 (Windows PowerShell): Stop the old server with:\n` +
-            `    Get-NetTCPConnection -LocalPort ${port} | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }\n` +
+            `• Option 2 (Windows PowerShell): Identify the listener first:\n` +
+            `    Get-NetTCPConnection -LocalPort ${port} -State Listen | ForEach-Object { Get-Process -Id $_.OwningProcess }\n` +
+            `    Stop only the process you have confirmed belongs to EduBridge.\n` +
             `• Option 3: Run on a different port temporarily:\n` +
             `    $env:PORT=3001; npm run dev   (PowerShell)\n` +
             `    PORT=3001 npm run dev         (macOS / Linux)\n`
@@ -475,6 +535,18 @@ if (isMainModule) {
       }
       throw err;
     });
+
+    const shutdown = () => {
+      httpServer.close(() => {
+        if (viteServer) {
+          void viteServer.close().finally(() => process.exit(0));
+        } else {
+          process.exit(0);
+        }
+      });
+    };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
   };
 
   start();
