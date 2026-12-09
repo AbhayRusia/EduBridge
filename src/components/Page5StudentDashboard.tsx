@@ -60,6 +60,7 @@ interface Page5StudentDashboardProps {
     nextStatus: DashboardApplicationStatus
   ) => Promise<void>;
   onArmRenewal: (applicationId: string) => Promise<void>;
+  onDisarmRenewal: (applicationId: string) => Promise<void>;
   onAdvanceRenewalTimeline: (applicationId: string) => Promise<void>;
   onUpdateRenewalFields: (
     applicationId: string,
@@ -128,6 +129,7 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
   onNavigateRecommendations,
   onUpdateApplicationStatus,
   onArmRenewal,
+  onDisarmRenewal,
   onAdvanceRenewalTimeline,
   onUpdateRenewalFields,
   onToggleRenewalDoc,
@@ -480,10 +482,10 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                 <span className="font-semibold text-[#0F2744]">Interview Scheduled:</span> Available only for scholarships whose selection process includes an interview, once your workflow reaches that stage. Confirm actual interview dates on the official portal.
               </div>
               <div>
-                <span className="font-semibold text-[#0F2744]">Mark Awarded:</span> Records in EduBridge that you independently confirmed winning the award. It does not verify the award with the scholarship provider.
+                <span className="font-semibold text-[#0F2744]">Mark Awarded:</span> Records in EduBridge that you independently confirmed winning the award. It does not verify the award with the scholarship provider. Click <span className="font-semibold">Undo Mark Awarded</span> if clicked by mistake.
               </div>
               <div className="md:col-span-2">
-                <span className="font-semibold text-[#0F2744]">Arm Renewal:</span> Unlocked only after you mark a renewable scholarship as Awarded. Sets up Year-2 renewal reminders and checklists inside EduBridge; it does not submit a renewal on the provider portal.
+                <span className="font-semibold text-[#0F2744]">Arm Renewal:</span> Unlocked only after you mark a renewable scholarship as Awarded. Sets up Year-2 renewal reminders and checklists inside EduBridge; it does not submit a renewal on the provider portal. Click <span className="font-semibold">Undo Arm Renewal</span> anytime to turn it off.
               </div>
             </div>
           </div>
@@ -713,6 +715,32 @@ export const Page5StudentDashboard: React.FC<Page5StudentDashboardProps> = ({
                       >
                         <CalendarClock className="h-3.5 w-3.5" aria-hidden="true" />
                         Arm Renewal
+                      </button>
+                    )}
+
+                    {activeApp.status === 'Awarded' && activeApp.renewal && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        title="Disarms the Year-2 renewal reminder and checklist if you armed renewal by mistake."
+                        onClick={() => void onDisarmRenewal(activeApp.id)}
+                        className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Undo Arm Renewal
+                      </button>
+                    )}
+
+                    {activeApp.status === 'Awarded' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        title="Reverts Awarded back to Status not confirmed (and clears any local renewal tracker) if clicked by mistake."
+                        onClick={() =>
+                          void onUpdateApplicationStatus(activeApp.id, 'Status not confirmed')
+                        }
+                        className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+                      >
+                        Undo Mark Awarded
                       </button>
                     )}
                   </div>

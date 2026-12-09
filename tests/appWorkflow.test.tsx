@@ -248,6 +248,20 @@ describe('EduBridge 5-Page Autonomous Scholarship Portal Workflow', () => {
     await waitFor(() => {
       expect(screen.getByText(/Next-Year Renewal Date:/i)).toBeInTheDocument();
     });
+
+    // Undo Arm Renewal -> returns to Awarded without renewal tracker
+    fireEvent.click(screen.getByRole('button', { name: /Undo Arm Renewal/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/Next-Year Renewal Date:/i)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Arm Renewal$/i })).toBeInTheDocument();
+    });
+
+    // Undo Mark Awarded -> reverts Awarded to Status not confirmed
+    fireEvent.click(screen.getByRole('button', { name: /Undo Mark Awarded/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText('Status not confirmed').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByRole('button', { name: /^Mark Awarded$/i })).toBeInTheDocument();
+    });
   }, 15000);
 
   it('supports Demo Quick-Login into Page 5 Dashboard with Interview Co-Pilot, Status Guide, and Year-2 Renewal Simulation', async () => {

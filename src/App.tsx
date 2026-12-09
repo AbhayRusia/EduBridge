@@ -767,15 +767,18 @@ export function App() {
     const nextPipeline = statusToPipelineStage(nextStatus);
     const nextWindow = defaultLabelForStatus(nextStatus, validation.processConfig);
 
+    const leavingAwarded = target.status === 'Awarded' && nextStatus !== 'Awarded';
     const logEntry = {
       timestamp: new Date().toISOString(),
-      title: `Status Updated to ${nextStatus}`,
+      title: leavingAwarded ? `Undid Award Confirmation → ${nextStatus}` : `Status Updated to ${nextStatus}`,
       detail:
         nextStatus === 'Awarded'
           ? 'Student independently confirmed winning this award (not verified with provider). Arm Renewal is now unlocked for renewable schemes.'
           : nextStatus === 'Interview Scheduled'
             ? 'Student confirmed reaching the interview stage. Interview Prep Co-Pilot unlocked.'
-            : nextWindow,
+            : leavingAwarded
+              ? 'Reverted student-confirmed award and cleared any local renewal tracker.'
+              : nextWindow,
     };
 
     if (session) {
@@ -783,6 +786,7 @@ export function App() {
         status: nextStatus,
         pipelineStage: nextPipeline,
         interviewWindowLabel: nextWindow,
+        ...(leavingAwarded ? { renewal: null, nextRenewalDate: null } : {}),
         appendLog: logEntry,
       });
       setApplications((prev) => prev.map((a) => (a.id === applicationId ? updated : a)));
@@ -795,6 +799,7 @@ export function App() {
                 status: nextStatus,
                 pipelineStage: nextPipeline,
                 interviewWindowLabel: nextWindow,
+                ...(leavingAwarded ? { renewal: null, nextRenewalDate: null } : {}),
                 agentLogs: [...a.agentLogs, logEntry],
               }
             : a
@@ -856,6 +861,50 @@ export function App() {
       `Armed Renewal: ${target.scholarshipName}`,
       logEntry.detail,
       'arm_renewal_tracker'
+    );
+  };
+
+  const handleDisarmRenewal = async (applicationId: string) => {
+    const target = applications.find((a) => a.id === applicationId);
+    if (!target || !target.renewal) return;
+
+    const nextWindow = 'Student-confirmed Award — not independently verified with provider';
+    const logEntry = {
+      timestamp: new Date().toISOString(),
+      title: 'Undid Arm Renewal',
+      detail: 'Turned off local Year-2 renewal alerts and cleared the renewal checklist.',
+    };
+
+    if (session) {
+      const updated = await patchStudentApplication(session.token, applicationId, {
+        nextRenewalDate: null,
+        renewal: null,
+        interviewWindowLabel: nextWindow,
+        appendLog: logEntry,
+      });
+      setApplications((prev) => prev.map((a) => (a.id === applicationId ? updated : a)));
+    } else {
+      setApplications((prev) =>
+        prev.map((a) =>
+          a.id === applicationId
+            ? {
+                ...a,
+                nextRenewalDate: null,
+                renewal: null,
+                interviewWindowLabel: nextWindow,
+                agentLogs: [...a.agentLogs, logEntry],
+              }
+            : a
+        )
+      );
+    }
+
+    appendLog(
+      6,
+      'adaptation',
+      `Disarmed Renewal: ${target.scholarshipName}`,
+      logEntry.detail,
+      'disarm_renewal_tracker'
     );
   };
 
@@ -1220,6 +1269,7 @@ export function App() {
             onNavigateRecommendations={() => void handleOpenRecommendations()}
             onUpdateApplicationStatus={handleUpdateApplicationStatus}
             onArmRenewal={handleArmRenewal}
+            onDisarmRenewal={handleDisarmRenewal}
             onAdvanceRenewalTimeline={handleAdvanceRenewalTimeline}
             onUpdateRenewalFields={handleUpdateRenewalFields}
             onToggleRenewalDoc={handleToggleRenewalDoc}
