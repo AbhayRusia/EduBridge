@@ -118,6 +118,7 @@ export interface Scholarship {
   name: string;
   provider: string;
   category: ScholarshipCategory;
+  tracks?: ScholarshipCategory[];
   awardAmountINR: number;
   awardLabel: string;
   deadlineISO: string;

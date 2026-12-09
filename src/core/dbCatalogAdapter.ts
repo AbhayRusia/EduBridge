@@ -117,6 +117,68 @@ const QUALITATIVE_LABELS: Record<string, string> = {
   cap_admission_required: 'CAP counseling admission',
 };
 
+function deriveScholarshipTracks(
+  record: DbScholarshipRecord,
+  flags: {
+    hasIncomeLimit: boolean;
+    hasMeritCutoff: boolean;
+    hasGenderRestriction: boolean;
+    hasPwdRequirement: boolean;
+    hasDomicileRestriction: boolean;
+    hasCourseFieldRestriction: boolean;
+    hasCategoryRestriction: boolean;
+  }
+): ScholarshipCategory[] {
+  const tracks = new Set<ScholarshipCategory>();
+  const s = record.scholarship;
+  const summaryLower = s.shortSummary.toLowerCase();
+
+  if (
+    s.providerType === 'central_government' ||
+    s.providerType === 'state_government' ||
+    s.providerType === 'statutory_body'
+  ) {
+    tracks.add('State/Government');
+  }
+  if (s.providerType === 'foundation_trust' || s.providerType === 'corporate_csr') {
+    tracks.add('Private/Corporate');
+  }
+
+  const mentionsMerit =
+    flags.hasMeritCutoff ||
+    summaryLower.includes('merit') ||
+    summaryLower.includes('meritorious') ||
+    record.rules.some(
+      (r) =>
+        r.otherConditionKey?.includes('percentile') ||
+        r.otherConditionKey?.includes('top_1_percent') ||
+        r.otherConditionKey?.includes('merit')
+    );
+  if (mentionsMerit || s.providerType === 'university_bank') {
+    tracks.add('Merit-Based');
+  }
+
+  if (
+    flags.hasIncomeLimit ||
+    summaryLower.includes('need-based') ||
+    summaryLower.includes('economically')
+  ) {
+    tracks.add('Need-Based');
+  }
+
+  if (
+    flags.hasGenderRestriction ||
+    flags.hasPwdRequirement ||
+    flags.hasDomicileRestriction ||
+    flags.hasCourseFieldRestriction ||
+    flags.hasCategoryRestriction
+  ) {
+    tracks.add('Specialized Grant');
+  }
+
+  return Array.from(tracks);
+}
+
 export function dbRecordToScholarship(record: DbScholarshipRecord): Scholarship {
   const s = record.scholarship;
   const rules = record.rules;
@@ -265,11 +327,22 @@ export function dbRecordToScholarship(record: DbScholarshipRecord): Scholarship 
         ? 'state-govt'
         : 'independent';
 
+  const tracks = deriveScholarshipTracks(record, {
+    hasIncomeLimit,
+    hasMeritCutoff: minScorePercent > 0 || Boolean(minCgpa),
+    hasGenderRestriction: Boolean(allowedGenders && allowedGenders.length > 0),
+    hasPwdRequirement: pwdPriority,
+    hasDomicileRestriction: Boolean(requiredDomicileStates && requiredDomicileStates.length > 0),
+    hasCourseFieldRestriction: Boolean(preferredBranches && preferredBranches.length > 0),
+    hasCategoryRestriction: allowedCategories.length < ALL_CATEGORIES.length,
+  });
+
   return {
     id: s.id,
     name: s.name,
     provider: s.provider,
     category: mapProviderToCategory(s.providerType),
+    tracks,
     awardAmountINR,
     awardLabel: formatAwardLabel(s),
     deadlineISO: s.applicationDeadlineDate || 'Unverified',

@@ -140,10 +140,9 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
     [scholarships]
   );
 
-  const filteredScholarships = useMemo(() => {
+  const baseFilteredScholarships = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return scholarships.filter((sch) => {
-      if (categoryFilter !== 'All' && sch.category !== categoryFilter) return false;
       const isOpen = !sch.dbStatus || sch.dbStatus === 'open';
       if (statusFilter === 'open' && !isOpen) return false;
       if (statusFilter === 'other' && isOpen) return false;
@@ -152,11 +151,40 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
         sch.name.toLowerCase().includes(q) ||
         sch.provider.toLowerCase().includes(q) ||
         sch.summary.toLowerCase().includes(q) ||
+        (sch.tracks || [sch.category]).some((t) => t.toLowerCase().includes(q)) ||
+        (sch.eligibility.courseFieldLabel?.toLowerCase().includes(q) ?? false) ||
+        (sch.eligibility.qualitativeCriteria?.some((c) => c.toLowerCase().includes(q)) ?? false) ||
         sch.eligibility.allowedEducationLevels.some((lvl) => lvl.toLowerCase().includes(q)) ||
         sch.eligibility.allowedCategories.some((cat) => cat.toLowerCase().includes(q))
       );
     });
-  }, [scholarships, searchTerm, categoryFilter, statusFilter]);
+  }, [scholarships, searchTerm, statusFilter]);
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<ScholarshipCategory | 'All', number> = {
+      All: baseFilteredScholarships.length,
+      'Merit-Based': 0,
+      'Need-Based': 0,
+      'State/Government': 0,
+      'Private/Corporate': 0,
+      'Specialized Grant': 0,
+    };
+    for (const sch of baseFilteredScholarships) {
+      const tracks = sch.tracks && sch.tracks.length > 0 ? sch.tracks : [sch.category];
+      for (const track of tracks) {
+        counts[track] = (counts[track] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [baseFilteredScholarships]);
+
+  const filteredScholarships = useMemo(() => {
+    if (categoryFilter === 'All') return baseFilteredScholarships;
+    return baseFilteredScholarships.filter((sch) => {
+      const tracks = sch.tracks && sch.tracks.length > 0 ? sch.tracks : [sch.category];
+      return tracks.includes(categoryFilter);
+    });
+  }, [baseFilteredScholarships, categoryFilter]);
 
   return (
     <div className="space-y-12">
@@ -403,7 +431,7 @@ export const Page1LandingDirectory: React.FC<Page1LandingDirectoryProps> = ({
                     : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-slate-300'
                 }`}
               >
-                {cat}
+                {cat} ({categoryCounts[cat]})
               </button>
             ))}
           </div>
